@@ -6,7 +6,9 @@ async function send(type,more={}) { const result=await chrome.runtime.sendMessag
 function error(e){$('error').textContent=e.message;}
 async function begin(){
   if(!SITES[site]) throw new Error('Unknown site. Open FocusRamp settings to choose a supported site.');
-  $('intro').textContent=`You were opening ${SITES[site].name}. You can leave immediately, or continue after a ten-second pause.`;
+  $('intro').textContent=new URL(location.href).searchParams.get('reason')==='expired'
+    ? `Your time on ${SITES[site].name} is up. Leave now, or take a ten-second pause before choosing more time.`
+    : `You were opening ${SITES[site].name}. You can leave immediately, or continue after a ten-second pause.`;
   const state=await send('begin');
   if(state.disabled){$('ready').textContent='Your plan is off or this site is no longer selected. Open settings to manage your plan.';$('countdown').hidden=true;return;}
   $('budget').textContent=`Today's suggested budget: ${state.budget} minutes. You've granted ${state.granted} minutes today. Granted minutes are not measured browsing time.`;

@@ -17,7 +17,7 @@ No pauses are enabled by default. Turn them off in settings or remove the extens
 - New main-frame GET requests on selected YouTube, Instagram and Reddit domains redirect to a pause screen through Chrome's declarativeNetRequest API.
 - Continue opens the selected site's **homepage**, not the original destination. This avoids retaining or copying URLs, search queries or video identifiers.
 - A higher-priority tab-specific session rule allows that domain temporarily. An alarm removes it on expiry; closing a tab removes its allowance. Session state survives background service-worker suspension and is cleared on browser restart. Changing your settings revokes all allowances.
-- Expiry does **not** close or interrupt an already-open feed. The next qualifying navigation pauses again. Chrome can delay alarms while the machine sleeps; cleanup also runs on the next extension message/startup.
+- At expiry, the allowed tab returns to the pause screen if it is still on the same selected domain. Tabs on other sites, closed tabs, and disabled/unselected plans are left alone. If a tab is loading and Chrome hides its pending destination, the extension skips the active redirect to avoid replacing an unrelated navigation; the next qualifying site request still pauses. Chrome can delay alarms while the machine sleeps; expiry is reconciled when the worker wakes, and missing alarms are recreated. The pause states that the granted time is up; the user can leave or choose more time.
 - In-page navigation, scrolling, POST requests, other browsers, mobile apps, and some offline/service-worker-controlled responses are not intercepted. Do not market this as a complete blocker or workaround-proof tool.
 - The 14-day exam ramp changes a **suggested daily allowance budget**, reaching the selected minimum on exam day and resetting afterward. It does not impose a hard daily limit. The pause suggests a one-minute allowance when less than five budget minutes remain; the choice remains yours.
 - Metrics are pause attempts, explicit continues, explicit leaves, and **granted session minutes**. Granted minutes are not browsing duration. Tab closure does not count as an explicit leave. No scroll counter or baseline-effectiveness claim is implemented.
@@ -25,7 +25,7 @@ No pauses are enabled by default. Turn them off in settings or remove the extens
 
 ## Data and permissions
 
-Only settings, up to 90 active days of aggregate counts, and temporary tab/session metadata are stored in Chrome local/session storage. No page content, history, messages, original URL paths or queries are read or stored. Domain permissions are limited to the three supported services (including subdomains). `storage` holds settings and counts; `declarativeNetRequest` applies redirects/allowances; `alarms` expires allowances. No content scripts, remote scripts, analytics or network API calls are included.
+Only settings, up to 90 active days of aggregate counts, and temporary tab/session metadata are stored in Chrome local/session storage. No page content, history or messages are read. At expiry, Chrome supplies the allowed tab URL; only its hostname is checked in memory, and no path or query is retained or logged. Domain permissions are limited to the three supported services (including subdomains). `storage` holds settings and counts; `declarativeNetRequest` applies redirects/allowances; `alarms` expires allowances. No content scripts, remote scripts, analytics or network API calls are included.
 
 The pause page is web-accessible on supported domains as required for extension redirects. It validates supported site keys and worker messages; only extension settings can change or delete the plan. Local exports contain settings and daily aggregate counts. Delete clears storage, redirect/allow rules and alarms, and turns pauses off. Exports already downloaded remain the user's files. Disabling/uninstalling can always bypass this voluntary tool.
 
@@ -46,7 +46,7 @@ Unit tests exercise policy boundaries and rule scope. The optional `tests/browse
 - Each selected domain redirects on a fresh page, including subdomains.
 - Leave is immediately available; Continue stays unavailable for ten seconds.
 - Continue opens the homepage with no redirect loop; other tabs still pause.
-- After one minute, a fresh full navigation pauses again; an existing feed stays open as disclosed.
+- After one minute, an already-open allowed site returns to a new pause without a reload; a tab that moved elsewhere is not redirected.
 - Suspend the extension service worker; allowances still work and expire. Restart Chrome; no stale allowance remains.
 - Reload a pause page: no duplicate attempt; multiple tabs do not lose count increments.
 - Disabling and deleting data removes both dynamic and session rules.
@@ -64,4 +64,4 @@ No device/browser acceptance test is claimed merely because unit tests pass.
 
 The automated smoke test passed in a real isolated headless Chromium installation: default-off state, adult opt-in, real domain navigation redirect, ten-second countdown, reload without duplicate attempt, Continue opening the canonical homepage with a tab-specific allowance, a separate tab still pausing, immediate Leave, settings desktop/mobile layouts without horizontal overflow, data deletion and dynamic/session-rule cleanup. External destination response content was not required (the environment intermittently returned a network error). Screenshots were visually inspected.
 
-Timed alarm expiry after a full allowance, browser restart, offline/service-worker edge cases, and manual everyday Chrome acceptance remain to be checked. This is a verified prototype flow, not a claim of complete blocking coverage or production readiness.
+Version 0.1.1 additionally passed an actual one-minute alarm test: the already-open allowed tab returned to a fresh pause without a reload, with a time-up message and cleared allowance rules. Twelve worker tests cover expiry guards, stale/duplicate alarms, worker wake-up reconciliation and deletion cleanup. Browser restart, sleep/wake, offline/service-worker edge cases, and manual everyday Chrome acceptance remain to be checked. This is a verified prototype flow, not a claim of complete blocking coverage or production readiness.

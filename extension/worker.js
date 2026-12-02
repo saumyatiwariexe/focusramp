@@ -1,4 +1,4 @@
-import {SITES, DEFAULTS, settings, budget, dayKey, redirectRules, allowanceRule, cleanDays} from './core.mjs';
+import {SITES, DEFAULTS, settings, budget, dayKey, redirectRules, allowanceRule, cleanDays, isSiteUrl} from './core.mjs';
 let queue = Promise.resolve();
 function serial(fn) { const next = queue.then(fn); queue = next.catch(() => {}); return next; }
 async function read() { const data = await chrome.storage.local.get(['config','days']); return {config:settings(data.config && typeof data.config === 'object' ? data.config : DEFAULTS), days:cleanDays(data.days)}; }
@@ -13,13 +13,35 @@ async function clearAllowance(tabId) {
 }
 async function cleanup() {
   const all = await chrome.storage.session.get(null);
-  for (const [key, value] of Object.entries(all)) if (key.startsWith('allow:') && value.expires <= Date.now()) await clearAllowance(Number(key.slice(6)));
+  for (const [key, value] of Object.entries(all)) if (key.startsWith('allow:') && value.expires <= Date.now()) await expireAllowance(Number(key.slice(6)));
+}
+async function expireAllowance(tabId) {
+  const key = `allow:${tabId}`;
+  const allowance = (await chrome.storage.session.get(key))[key];
+  if (!allowance) return;
+  // An old queued alarm must not revoke a newer allowance.
+  if (allowance.expires > Date.now()) {
+    await chrome.alarms.create(key, {when: allowance.expires});
+    return;
+  }
+  await clearAllowance(tabId);
+  const {config} = await read();
+  if (!config.enabled || !config.sites.includes(allowance.site)) return;
+  let tab;
+  try { tab = await chrome.tabs.get(tabId); } catch { return; } // Closed tab.
+  // Scoped host permissions can hide an unrelated pending URL. Fail open
+  // rather than replacing a navigation whose destination we cannot verify.
+  if (tab.status === 'loading' && !tab.pendingUrl) return;
+  // Leave other sites alone, including a navigation already in progress.
+  if (!isSiteUrl(tab.pendingUrl || tab.url, allowance.site)) return;
+  await chrome.storage.session.remove(`attempt:${tabId}`);
+  await chrome.tabs.update(tabId, {url: chrome.runtime.getURL(`pause.html?site=${allowance.site}&reason=expired`)});
 }
 async function initialize() { const {config} = await read(); await syncRules(config); await cleanup(); }
 chrome.runtime.onInstalled.addListener(() => { serial(initialize).catch(console.error); });
 chrome.runtime.onStartup.addListener(() => { serial(initialize).catch(console.error); });
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name.startsWith('allow:')) serial(()=>clearAllowance(Number(alarm.name.slice(6)))).catch(console.error); });
+chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name.startsWith('allow:')) serial(()=>expireAllowance(Number(alarm.name.slice(6)))).catch(console.error); });
 chrome.tabs.onRemoved.addListener(tabId => { serial(async()=>{await clearAllowance(tabId); await chrome.storage.session.remove(`attempt:${tabId}`);}).catch(console.error); });
 async function increment(kind, minutes=0) {
   const {days} = await read(); const key=dayKey();
@@ -80,3 +102,11 @@ async function handle(message, sender) {
   throw new Error('Unknown action.');
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{serial(()=>handle(message,sender)).then(data=>respond({ok:true,...data}),error=>respond({ok:false,error:error.message}));return true;});
+// Reconcile expiry and recreate missing alarms whenever MV3 wakes this worker.
+serial(async()=>{
+  await cleanup();
+  const all = await chrome.storage.session.get(null);
+  for (const [key, value] of Object.entries(all)) if (key.startsWith('allow:') && value.expires > Date.now()) {
+    if (!await chrome.alarms.get(key)) await chrome.alarms.create(key, {when: value.expires});
+  }
+}).catch(console.error);

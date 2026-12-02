@@ -20,6 +20,15 @@ export function redirectRules(config, extensionUrl) {
 export function allowanceRule(tabId, site) {
   return {id:100000+tabId, priority:10, action:{type:'allow'}, condition:{tabIds:[tabId], requestDomains:[SITES[site].domain], resourceTypes:['main_frame']}};
 }
+// Inspect only the hostname in memory. Never persist a destination URL.
+export function isSiteUrl(url, site) {
+  if (!SITES[site]) return false;
+  try {
+    const parsed = new URL(url);
+    const domain = SITES[site].domain;
+    return ['http:', 'https:'].includes(parsed.protocol) && (parsed.hostname === domain || parsed.hostname.endsWith(`.${domain}`));
+  } catch { return false; }
+}
 export function cleanDays(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
   const days={};

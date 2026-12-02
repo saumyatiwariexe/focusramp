@@ -30,12 +30,30 @@ const assert=require('node:assert/strict');
   await target.locator('#continue').waitFor({state:'visible'});
   await target.waitForFunction(()=>!document.getElementById('continue').disabled);
   await target.locator('#minutes').selectOption('1');
+  // Serve harmless content at the allowed destination so external network errors
+  // cannot hide whether an already-open tab is interrupted by the real alarm.
+  await target.route('https://www.reddit.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><body><h1>Allowed website test fixture</h1></body></html>'}));
+  const allowanceStarted=Date.now();
   await target.locator('#continue').click();
   await target.waitForURL('https://www.reddit.com/',{waitUntil:'commit'}).catch(error=>{if(target.url()!=='https://www.reddit.com/')throw error;});
+  await target.getByRole('heading',{name:'Allowed website test fixture'}).waitFor();
   const storage=await worker.evaluate(()=>chrome.storage.local.get(null));
   const day=Object.values(storage.days)[0];
   assert.equal(day.attempted,1);assert.equal(day.continued,1);assert.equal(day.grantedMinutes,1);
   const rules=await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules());assert.equal(rules.length,1);
+  const unrelated=await context.newPage();await unrelated.goto('about:blank');
+  console.log('Waiting for the real one-minute allowance alarm; no reload or simulated clock.');
+  await target.waitForURL(`chrome-extension://${id}/pause.html?site=reddit&reason=expired`,{timeout:90000,waitUntil:'domcontentloaded'});
+  assert.ok(Date.now()-allowanceStarted>=59000,'The real allowance must last approximately one minute');
+  assert.match(await target.locator('#intro').innerText(),/time.*up/i);
+  await target.locator('#budget').filter({hasText:'suggested budget'}).waitFor();
+  assert.equal(await target.locator('#continue').isDisabled(),true,'Expiry must start a fresh pause');
+  await target.screenshot({path:path.join(extension,'tests','allowance-expired.png'),fullPage:true});
+  assert.equal(unrelated.url(),'about:blank','Unrelated tabs must not be redirected');
+  assert.deepEqual(await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules()),[]);
+  const expiredStorage=await worker.evaluate(()=>chrome.storage.local.get(null));
+  const expiredDay=Object.values(expiredStorage.days)[0];assert.equal(expiredDay.attempted,2);assert.equal(expiredDay.continued,1);
+  console.log('PASS real one-minute alarm redirected the existing tab back to a fresh pause without navigation.');
   const second=await context.newPage();await second.goto('https://www.instagram.com/').catch(()=>{});
   await second.waitForURL(`chrome-extension://${id}/pause.html?site=instagram`);
   await second.locator('#budget').filter({hasText:'suggested budget'}).waitFor();
@@ -50,6 +68,6 @@ const assert=require('node:assert/strict');
   assert.deepEqual(await worker.evaluate(()=>chrome.declarativeNetRequest.getDynamicRules()),[]);
   assert.deepEqual(await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules()),[]);
   assert.deepEqual(errors,[]);
-  console.log('PASS real Chromium extension: default off, opt-in save, network redirect, 10s pause, reload deduplication, tab allowance/continue, second-tab leave, desktop/mobile rendering, deletion and rule cleanup.');
+  console.log('PASS real Chromium extension: default off, opt-in save, network redirect, 10s pause, reload deduplication, tab allowance/continue, real one-minute expiry interrupts existing tab, unrelated tab unaffected, fresh expiry pause, second-tab leave, desktop/mobile rendering, deletion and rule cleanup.');
  }finally{await context.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
