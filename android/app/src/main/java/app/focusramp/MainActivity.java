@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
         TextView statusName=text(status,off?"Pauses off today":active?"Pauses active":"Finish setup",14,INK,true);
         LinearLayout.LayoutParams nameLp=new LinearLayout.LayoutParams(0,-2,1);nameLp.leftMargin=dp(10);statusName.setLayoutParams(nameLp);
         TextView manage=text(status,off?"Resume":active?"Turn off":"Set up",13,GREEN,true);
-        manage.setPadding(dp(10),dp(13),dp(3),dp(13));
+        manage.setPadding(dp(10),0,dp(3),0);manage.setMinHeight(dp(48));manage.setGravity(Gravity.CENTER_VERTICAL);
         manage.setOnClickListener(v->{
             if(off)p.edit().remove("skipDay").apply();
             else if(!configured||!enabled())page=2;
