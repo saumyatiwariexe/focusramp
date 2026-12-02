@@ -11,10 +11,10 @@ Students can open distracting apps/sites automatically during study time. FocusR
 3. Web focus timer with reload recovery and actual timer history.
 4. A clearly labeled web simulation of the pause-open interaction. Simulation metrics stay separate from actual focus sessions.
 5. Chrome companion for selected supported domains, explicit continuation and leave choices, local event counts, export and deletion.
-6. Native Android prototype plus explicit feasibility/build/device verification status.
+6. Native Android prototype with graphical navigation, installed-app icons, optional system Usage Access for per-app foreground time, and explicit feasibility/build/device verification status.
 
 ## Deferred
-Cross-device sync, group comparisons, attention tests, research-grade background monitoring, tap shifting, slow scrolling, automatic system grayscale, and randomized efficacy claims. The Android prototype now counts deduplicated scroll events from selected apps, but cannot reliably identify Reels or Shorts.
+Cross-device sync, group comparisons, attention tests, research-grade background monitoring, tap shifting, slow scrolling, automatic system grayscale, and randomized efficacy claims. The Android prototype counts deduplicated scroll events from selected apps, but cannot reliably identify Reels or Shorts. It does not access Digital Wellbeing's private records; with separate user-granted Usage Access it can show Android foreground-time statistics.
 
 ## Acceptance
 - A new visitor can create a plan, inspect its ramp, run a timer, and try a pause without signing up to an application backend.

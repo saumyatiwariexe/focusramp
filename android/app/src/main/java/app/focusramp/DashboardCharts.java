@@ -15,6 +15,33 @@ final class DashboardCharts {
     static Paint paint(int color, float stroke, boolean fill) {
         Paint p=new Paint(3); p.setColor(color); p.setStyle(fill?Paint.Style.FILL:Paint.Style.STROKE); p.setStrokeWidth(stroke); p.setStrokeCap(Paint.Cap.ROUND); return p;
     }
+    static final class BudgetRail extends View {
+        final SharedPreferences prefs;
+        BudgetRail(Context c,SharedPreferences p) { super(c);prefs=p; }
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float left=0,right=getWidth(),mid=getHeight()/2f,r=dp(getContext(),7);
+            RectF track=new RectF(left,mid-r,right,mid+r);
+            c.drawRoundRect(track,r,r,paint(0xff385245,0,true));
+            long used=Math.max(0,prefs.getLong("used."+LocalDate.now(),0));
+            int guide=Math.max(1,Plan.budget(prefs));
+            float portion=Math.min(1f,used/(guide*60000f));
+            if(portion>0)c.drawRoundRect(new RectF(left,mid-r,left+(right-left)*portion,mid+r),r,r,paint(0xff72d696,0,true));
+            Paint tick=paint(0xff172a21,dp(getContext(),2),false);
+            for(int i=1;i<4;i++){float x=left+(right-left)*i/4f;c.drawLine(x,mid-r+dp(getContext(),3),x,mid+r-dp(getContext(),3),tick);}
+            setContentDescription(Math.round(portion*100)+" percent of daily selected-app guide used");
+        }
+    }
+    static final class AppBar extends View {
+        final float portion;
+        AppBar(Context c,float value) { super(c);portion=Math.max(0,Math.min(1,value));setContentDescription(Math.round(portion*100)+" percent of selected-app phone time"); }
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            float r=dp(getContext(),3),y=getHeight()/2f;
+            c.drawRoundRect(new RectF(0,y-r,getWidth(),y+r),r,r,paint(0xffe9efea,0,true));
+            if(portion>0)c.drawRoundRect(new RectF(0,y-r,getWidth()*portion,y+r),r,r,paint(0xff53b873,0,true));
+        }
+    }
     static final class ProgressStrip extends View {
         final SharedPreferences prefs;
         ProgressStrip(Context c,SharedPreferences p) { super(c);prefs=p;setMinimumHeight(dp(c,18)); }

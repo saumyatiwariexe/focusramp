@@ -12,22 +12,22 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
 }
-New-Item -ItemType Directory -Force "$output/classes", "$output/dex" | Out-Null
-$sources = @(Get-ChildItem "$project/app/src/main/java" -Filter '*.java' -Recurse | ForEach-Object FullName)
-Invoke-Checked "$Jdk/bin/javac.exe" (@('--release', '17', '-classpath', $androidJar, '-d', "$output/classes") + $sources)
-Invoke-Checked "$Jdk/bin/jar.exe" @('cf', "$output/classes.jar", '-C', "$output/classes", '.')
-Invoke-Checked "$Jdk/bin/java.exe" @('-cp', "$buildTools/lib/d8.jar", 'com.android.tools.r8.D8', '--min-api', '26', '--lib', $androidJar, '--output', "$output/dex", "$output/classes.jar")
+New-Item -ItemType Directory -Force "$output/classes", "$output/dex", "$output/generated" | Out-Null
 Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
 [xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"
 $manifest.manifest.SetAttribute('package', 'app.focusramp')
-$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '3') | Out-Null
-$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.3.0') | Out-Null
+$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '4') | Out-Null
+$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.4.0') | Out-Null
 $sdkNode = $manifest.CreateElement('uses-sdk')
 $sdkNode.SetAttribute('minSdkVersion', 'http://schemas.android.com/apk/res/android', '26') | Out-Null
 $sdkNode.SetAttribute('targetSdkVersion', 'http://schemas.android.com/apk/res/android', '36') | Out-Null
 $manifest.manifest.AppendChild($sdkNode) | Out-Null
 $manifest.Save("$output/AndroidManifest.xml")
-Invoke-Checked "$buildTools/aapt2.exe" @('link', '-o', "$output/unsigned.apk", '-I', $androidJar, '--manifest', "$output/AndroidManifest.xml", "$output/resources.zip")
+Invoke-Checked "$buildTools/aapt2.exe" @('link', '-o', "$output/unsigned.apk", '-I', $androidJar, '--manifest', "$output/AndroidManifest.xml", '--java', "$output/generated", "$output/resources.zip")
+$sources = @(Get-ChildItem "$project/app/src/main/java", "$output/generated" -Filter '*.java' -Recurse | ForEach-Object FullName)
+Invoke-Checked "$Jdk/bin/javac.exe" (@('--release', '17', '-encoding', 'UTF-8', '-classpath', $androidJar, '-d', "$output/classes") + $sources)
+Invoke-Checked "$Jdk/bin/jar.exe" @('cf', "$output/classes.jar", '-C', "$output/classes", '.')
+Invoke-Checked "$Jdk/bin/java.exe" @('-cp', "$buildTools/lib/d8.jar", 'com.android.tools.r8.D8', '--min-api', '26', '--lib', $androidJar, '--output', "$output/dex", "$output/classes.jar")
 Invoke-Checked "$Jdk/bin/jar.exe" @('uf', "$output/unsigned.apk", '-C', "$output/dex", 'classes.dex')
 Invoke-Checked "$buildTools/zipalign.exe" @('-f', '4', "$output/unsigned.apk", "$output/aligned.apk")
 # Development signing only. This disposable key lives in ignored build output.

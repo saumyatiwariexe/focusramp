@@ -4,6 +4,8 @@ The application has no analytics backend or application account. The website sto
 
 Store only settings and aggregate activity needed for visible features. Never collect screen/page content, messages, keyboard input, or full destination URLs. Site choices are a fixed set of supported domains. User-entered exam names are private local settings.
 
+On Android, optional Usage Access reads system-reported foreground time for selected app package names when the Today screen opens. This is a separate Android permission, granted in Settings. The queried usage stays on the phone and is not copied to FocusRamp preferences or exported. Without access, the UI shows unknown phone time rather than a fabricated zero. FocusRamp does not read Digital Wellbeing's private database.
+
 The hosting provider necessarily handles web requests and may require sign-in for private hosting. That is distinct from FocusRamp uploading usage data. Avoid claiming that deployment itself creates no network traffic.
 
 Export creates a local file containing the user's settings/history; users choose where it goes. Deletion affects the current platform's FocusRamp storage only, not downloaded exports, other devices, other platforms, or hosting-provider logs. Clearing browser/app data also removes local records.

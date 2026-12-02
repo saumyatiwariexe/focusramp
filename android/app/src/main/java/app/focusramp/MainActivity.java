@@ -11,12 +11,13 @@ import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    static final int INK=0xff262626, MUTED=0xff65686d, GREEN=0xff21733d, BG=0xfff4f5f7, PALE=0xffe8f3eb, LINE=0xffe5e7eb, DARK=0xff262626;
+    static final int INK=0xff202723, MUTED=0xff65716a, GREEN=0xff21733d, BG=0xfff5f7f5, PALE=0xffe8f3eb, LINE=0xffe3e9e4, DARK=0xff172a21;
     SharedPreferences p;
     LinearLayout root;
     EditText exam, base, floor;
@@ -37,9 +38,18 @@ public class MainActivity extends Activity {
         if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); box.addView(t); return t;
     }
     void gap(LinearLayout box,int n) { box.addView(new View(this),new LinearLayout.LayoutParams(1,dp(n))); }
+    ImageView icon(int res,int size) { ImageView image=new ImageView(this); image.setImageResource(res); image.setScaleType(ImageView.ScaleType.CENTER_INSIDE); image.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size))); return image; }
+    ImageView appIcon(String packageName,int size) {
+        ImageView image=new ImageView(this); image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        try { image.setImageDrawable(getPackageManager().getApplicationIcon(packageName)); }
+        catch(PackageManager.NameNotFoundException ignored) { image.setImageResource(R.drawable.ic_activity); }
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        image.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size))); return image;
+    }
+    String appLabel(int index) { return Plan.LABELS[index].replace(" (including messages)",""); }
     LinearLayout card() {
-        LinearLayout box=column(); box.setPadding(dp(18),dp(18),dp(18),dp(18)); box.setBackground(shape(Color.WHITE,12,LINE));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(14); root.addView(box,lp); return box;
+        LinearLayout box=column(); box.setPadding(dp(20),dp(20),dp(20),dp(20)); box.setBackground(shape(Color.WHITE,18,LINE));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(16); root.addView(box,lp); return box;
     }
     Button button(LinearLayout box,String s,boolean primary,View.OnClickListener click) {
         Button b=new Button(this); b.setText(s); b.setTextSize(16); b.setAllCaps(false); b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
@@ -53,68 +63,119 @@ public class MainActivity extends Activity {
         LinearLayout screen=column(); screen.setBackgroundColor(BG); setContentView(screen);
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setClipToPadding(false);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this); frame.setBackgroundColor(BG);
-        root=column(); root.setPadding(dp(16),0,dp(16),dp(28)); root.setBackgroundColor(BG);
+        root=column(); root.setPadding(dp(18),0,dp(18),dp(28)); root.setBackgroundColor(BG);
         int width=Math.min(getResources().getDisplayMetrics().widthPixels,dp(600));
         android.widget.FrameLayout.LayoutParams frameParams=new android.widget.FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         frame.addView(root,frameParams); scroll.addView(frame); screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         scroll.post(() -> scroll.scrollTo(0,0));
         screen.setOnApplyWindowInsetsListener((v,i)->{ v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom()); return i; });
-        LinearLayout header=column(); header.setPadding(dp(2),dp(18),dp(2),dp(18));
-        text(header,"FocusRamp",24,INK,true);
-        text(header,page==0?"Your day":page==1?"Activity":"Your plan",14,MUTED,false);
-        root.addView(header,new LinearLayout.LayoutParams(-1,-2)); gap(root,4);
+        LinearLayout header=column(); header.setPadding(0,dp(16),0,dp(20));
+        LinearLayout brand=new LinearLayout(this); brand.setGravity(Gravity.CENTER_VERTICAL); header.addView(brand);
+        ImageView mark=icon(R.drawable.ic_brand,22); mark.setPadding(dp(4),dp(4),dp(4),dp(4)); mark.setBackground(shape(GREEN,10,0));
+        brand.addView(mark,new LinearLayout.LayoutParams(dp(36),dp(36)));
+        TextView brandName=text(brand,"FocusRamp",17,INK,true); LinearLayout.LayoutParams brandLp=new LinearLayout.LayoutParams(0,-2,1);brandLp.leftMargin=dp(10);brandName.setLayoutParams(brandLp);
+        text(brand,LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM")),13,MUTED,false);
+        gap(header,12);
+        text(header,page==0?"Today":page==1?"Activity":"Your plan",30,INK,true);
+        root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         if(page==0)renderToday(); else if(page==1)renderActivity(); else renderSetup();
-        LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(Color.WHITE); nav.setPadding(dp(8),dp(7),dp(8),dp(7));
-        screen.addView(nav,new LinearLayout.LayoutParams(-1,dp(66)));
-        tab(nav,"Today",page==0,()->{page=0;render();});
-        tab(nav,"Activity",page==1,()->{page=1;render();});
-        tab(nav,"Plan",page==2,()->{page=2;render();});
+        LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(Color.WHITE); nav.setPadding(dp(10),dp(5),dp(10),dp(4));
+        screen.addView(nav,new LinearLayout.LayoutParams(-1,dp(70)));
+        tab(nav,"Today",R.drawable.ic_home,page==0,()->{page=0;render();});
+        tab(nav,"Activity",R.drawable.ic_activity,page==1,()->{page=1;render();});
+        tab(nav,"Plan",R.drawable.ic_plan,page==2,()->{page=2;render();});
     }
-    void tab(LinearLayout box,String s,boolean active,Runnable click) {
-        TextView t=new TextView(this); t.setText(s); t.setGravity(17); t.setTextSize(16); t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        t.setTextColor(active?GREEN:MUTED); t.setBackground(shape(active?PALE:Color.WHITE,8,0));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1); lp.rightMargin=dp(4); box.addView(t,lp); t.setOnClickListener(v->click.run());
+    void tab(LinearLayout box,String s,int iconRes,boolean active,Runnable click) {
+        LinearLayout tab=column();tab.setGravity(Gravity.CENTER);tab.setContentDescription(s+" tab"+(active?", selected":""));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);box.addView(tab,lp);
+        ImageView image=icon(iconRes,22); image.setColorFilter(active?GREEN:MUTED);
+        LinearLayout pill=column();pill.setGravity(Gravity.CENTER);pill.setBackground(shape(active?PALE:Color.WHITE,14,0));pill.addView(image);
+        tab.addView(pill,new LinearLayout.LayoutParams(dp(56),dp(34)));
+        TextView label=text(tab,s,12,active?GREEN:MUTED,active);label.setGravity(Gravity.CENTER);label.setPadding(0,dp(3),0,0);
+        tab.setOnClickListener(v->click.run());
     }
     boolean enabled() {
         String s=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         return s!=null&&s.contains(getPackageName()+"/"+PauseService.class.getName());
     }
+    void openUsageAccess() {
+        try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+        catch(ActivityNotFoundException error) { Toast.makeText(this,"Open Android Settings → Special app access → Usage access",Toast.LENGTH_LONG).show(); }
+    }
     void renderToday() {
         boolean configured=p.getBoolean("consent",false)&&p.getBoolean("adult",false)&&!p.getStringSet("targets",new HashSet<>()).isEmpty();
         boolean off=LocalDate.now().toString().equals(p.getString("skipDay",""));
-        LinearLayout status=card(); status.setBackground(shape(off?0xfff2f2f2:PALE,10,0));
-        LinearLayout statusRow=new LinearLayout(this);statusRow.setGravity(Gravity.CENTER_VERTICAL);status.addView(statusRow);
-        TextView statusName=text(statusRow,off?"Pauses off":configured&&enabled()?"Pauses on":"Finish setup",17,INK,true);
-        statusName.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        TextView manage=text(statusRow,off?"Resume":configured&&enabled()?"Turn off":"Set up",14,GREEN,true);
-        manage.setPadding(dp(12),dp(10),dp(4),dp(10));
+        boolean active=configured&&enabled()&&!off;
+        LinearLayout status=new LinearLayout(this);status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(14),dp(7),dp(12),dp(7));status.setBackground(shape(active?PALE:Color.WHITE,14,LINE));
+        LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-1,dp(50));statusLp.bottomMargin=dp(16);root.addView(status,statusLp);
+        View dot=new View(this);dot.setBackground(shape(active?GREEN:0xffa8b4ac,8,0));status.addView(dot,new LinearLayout.LayoutParams(dp(9),dp(9)));
+        TextView statusName=text(status,off?"Pauses off today":active?"Pauses active":"Finish setup",14,INK,true);
+        LinearLayout.LayoutParams nameLp=new LinearLayout.LayoutParams(0,-2,1);nameLp.leftMargin=dp(10);statusName.setLayoutParams(nameLp);
+        TextView manage=text(status,off?"Resume":active?"Turn off":"Set up",13,GREEN,true);
+        manage.setPadding(dp(10),dp(13),dp(3),dp(13));
         manage.setOnClickListener(v->{
-            if(!configured||!enabled())page=2;
-            else if(off)p.edit().remove("skipDay").apply();
+            if(off)p.edit().remove("skipDay").apply();
+            else if(!configured||!enabled())page=2;
             else {p.edit().putString("skipDay",LocalDate.now().toString()).apply();PauseService.dismissActive();}
             render();
         });
-        LinearLayout time=card(); text(time,"Today",19,INK,true);gap(time,12);
+        LinearLayout time=column();time.setPadding(dp(22),dp(21),dp(22),dp(21));time.setBackground(shape(DARK,22,0));
+        LinearLayout.LayoutParams timeLp=new LinearLayout.LayoutParams(-1,-2);timeLp.bottomMargin=dp(16);root.addView(time,timeLp);
         long minutes=p.getLong("used."+LocalDate.now(),0L)/60000;
-        text(time,minutes+" min",36,INK,true);
-        text(time,"in selected apps  /  "+Plan.budget(p)+" min guide",14,MUTED,false);
-        gap(time,12);time.addView(new DashboardCharts.ProgressStrip(this,p),new LinearLayout.LayoutParams(-1,dp(18)));
-        gap(time,18);
-        LinearLayout metrics=new LinearLayout(this); time.addView(metrics);
+        int guide=Plan.budget(p);
+        text(time,"FocusRamp tracked time",15,0xffd5e5d8,false);gap(time,8);
+        LinearLayout heroValue=new LinearLayout(this);heroValue.setGravity(Gravity.BOTTOM);time.addView(heroValue);
+        text(heroValue,minutes+"",42,Color.WHITE,true);
+        TextView unit=text(heroValue," min  /  "+guide+" min guide",15,0xffd5e5d8,false);unit.setPadding(dp(5),0,0,dp(7));
+        gap(time,13);time.addView(new DashboardCharts.BudgetRail(this,p),new LinearLayout.LayoutParams(-1,dp(28)));
+        gap(time,9);
+        text(time,minutes>=guide?"Past guide · pauses are now 20 seconds":Math.max(0,guide-minutes)+" min until longer pauses",13,0xffd5e5d8,false);
+        LinearLayout metrics=new LinearLayout(this);metrics.setPadding(0,dp(4),0,dp(4));
+        LinearLayout.LayoutParams metricsLp=new LinearLayout.LayoutParams(-1,-2);metricsLp.bottomMargin=dp(16);root.addView(metrics,metricsLp);
         String day="metric."+LocalDate.now()+".";
         int shown=p.getInt(day+"attempted",0), continued=p.getInt(day+"continued",0), left=p.getInt(day+"abandoned",0);
-        metric(metrics,String.valueOf(p.getInt("scroll."+LocalDate.now(),0)),"Scrolls");
-        metric(metrics,String.valueOf(shown),"Pauses");
-        metric(metrics,String.valueOf(left),"Left app");
-        LinearLayout trend=card(); text(trend,"This week",19,INK,true); gap(trend,6);
+        metric(metrics,R.drawable.ic_scroll,String.valueOf(p.getInt("scroll."+LocalDate.now(),0)),"Scrolls");
+        metric(metrics,R.drawable.ic_pause,String.valueOf(shown),"Pauses");
+        metric(metrics,R.drawable.ic_exit,String.valueOf(left),"Left app");
+        Map<String,Long> phoneTime=PhoneUsage.today(this);
+        LinearLayout apps=card();
+        LinearLayout appsHead=new LinearLayout(this);appsHead.setGravity(Gravity.CENTER_VERTICAL);apps.addView(appsHead);
+        TextView appsTitle=text(appsHead,"Android screen time",19,INK,true);appsTitle.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        TextView edit=text(appsHead,"Edit",13,GREEN,true);edit.setPadding(dp(10),dp(12),0,dp(12));edit.setMinHeight(dp(48));edit.setOnClickListener(v->{page=2;render();});
+        Set<String> selected=p.getStringSet("targets",new HashSet<>());int visible=0;
+        long totalPhone=0,maxPhone=1;
+        if(phoneTime!=null)for(String name:selected){long value=phoneTime.getOrDefault(name,0L);totalPhone+=value;maxPhone=Math.max(maxPhone,value);}
+        text(apps,phoneTime==null?"See your app time from Android":(totalPhone/60000)+" min in selected apps today",14,MUTED,false);
+        if(phoneTime==null)button(apps,"Enable screen time",false,v->openUsageAccess());
+        gap(apps,14);
+        for(int n=0;n<Plan.PACKAGES.length;n++)if(selected.contains(Plan.PACKAGES[n])){
+            if(visible++>0) {gap(apps,10);View line=new View(this);line.setBackgroundColor(LINE);apps.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));gap(apps,10);}
+            appRow(apps,n,phoneTime,maxPhone);
+        }
+        if(visible==0){gap(apps,10);text(apps,"Choose apps in Plan",14,MUTED,false);}
+        LinearLayout trend=card(); text(trend,"Last 7 days",19,INK,true); gap(trend,6);
         trend.addView(new DashboardCharts.Week(this,p,false),new LinearLayout.LayoutParams(-1,dp(174)));
-        gap(trend,4); text(trend,"Selected-app minutes each day",13,MUTED,false);
-        if(shown==0){gap(root,4);text(root,"Open a selected app to start recording activity.",14,MUTED,false);}
+        gap(trend,4); text(trend,"Selected-app minutes",13,MUTED,false);
     }
-    void metric(LinearLayout row,String value,String caption) {
-        LinearLayout item=column(); item.setGravity(Gravity.CENTER);
-        row.addView(item,new LinearLayout.LayoutParams(0,dp(70),1));
-        text(item,value,22,INK,true); text(item,caption,13,MUTED,false);
+    void metric(LinearLayout row,int iconRes,String value,String caption) {
+        LinearLayout item=column();item.setPadding(dp(13),dp(12),dp(8),dp(11));item.setBackground(shape(Color.WHITE,14,LINE));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(112),1);lp.rightMargin=dp(7);row.addView(item,lp);
+        item.addView(icon(iconRes,21));gap(item,4);
+        text(item,value,22,INK,true);text(item,caption,12,MUTED,false);
+    }
+    void appRow(LinearLayout parent,int index,Map<String,Long> phoneTime,long maxPhone) {
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);parent.addView(row,new LinearLayout.LayoutParams(-1,dp(44)));
+        row.addView(appIcon(Plan.PACKAGES[index],34));
+        TextView label=text(row,appLabel(index),15,INK,true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);label.setLayoutParams(lp);
+        String packageName=Plan.PACKAGES[index];
+        text(row,phoneTime==null?"—":(phoneTime.getOrDefault(packageName,0L)/60000)+" min",14,INK,true);
+        if(phoneTime!=null){
+            float portion=(float)phoneTime.getOrDefault(packageName,0L)/Math.max(1,maxPhone);
+            parent.addView(new DashboardCharts.AppBar(this,portion),new LinearLayout.LayoutParams(-1,dp(11)));
+        }
+        int count=p.getInt("scroll."+LocalDate.now()+"."+packageName,0);
+        text(parent,count+" detected scrolls",12,MUTED,false);
     }
     void renderActivity() {
         LinearLayout scrolls=card(); text(scrolls,"Scroll activity",19,INK,true); gap(scrolls,5);
@@ -130,8 +191,9 @@ public class MainActivity extends Activity {
         for(int n=0;n<Plan.PACKAGES.length;n++)if(selected.contains(Plan.PACKAGES[n])){
             String key="scroll."+LocalDate.now()+"."+Plan.PACKAGES[n];
             LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView label=text(row,Plan.LABELS[n],15,INK,false);
-            label.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+            row.addView(appIcon(Plan.PACKAGES[n],34));
+            TextView label=text(row,appLabel(n),15,INK,false);
+            LinearLayout.LayoutParams labelLp=new LinearLayout.LayoutParams(0,-2,1);labelLp.leftMargin=dp(12);label.setLayoutParams(labelLp);
             text(row,String.valueOf(p.getInt(key,0)),18,INK,true); apps.addView(row); gap(apps,12); visible++;
         }
         if(visible==0)text(apps,"Choose apps in Plan to see a breakdown.",14,MUTED,false);
@@ -156,7 +218,10 @@ public class MainActivity extends Activity {
             String name=Plan.PACKAGES[n];
             try {
                 getPackageManager().getPackageInfo(name,0);
-                targetPackages.add(name); targets.add(check(apps,Plan.LABELS[n],firstSetup||selected.contains(name)));
+                LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);apps.addView(row,new LinearLayout.LayoutParams(-1,dp(58)));
+                row.addView(appIcon(name,34));
+                targetPackages.add(name);CheckBox selectedBox=check(row,appLabel(n),firstSetup||selected.contains(name));
+                LinearLayout.LayoutParams boxLp=new LinearLayout.LayoutParams(0,-2,1);boxLp.leftMargin=dp(8);selectedBox.setLayoutParams(boxLp);targets.add(selectedBox);
             } catch(PackageManager.NameNotFoundException ignored) {}
         }
         if(targets.isEmpty())text(apps,"No supported apps found. Install one of the supported apps, then reopen setup.",14,MUTED,false);
@@ -175,6 +240,10 @@ public class MainActivity extends Activity {
         button(access,"Save and enable pauses",true,v->{if(save())startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));});
         button(access,"Save plan",false,v->{if(save()){page=0;render();}});
         gap(access,12); text(access,enabled()?"Accessibility access is on":"Accessibility access is off",14,MUTED,false);
+        LinearLayout usage=card();text(usage,"Phone usage",19,INK,true);gap(usage,7);
+        text(usage,"Optional Android Usage Access shows app foreground time on this phone. FocusRamp does not read Digital Wellbeing's private data or upload usage.",14,MUTED,false);
+        button(usage,PhoneUsage.hasAccess(this)?"Manage usage access":"Allow usage access",false,v->openUsageAccess());
+        text(usage,PhoneUsage.hasAccess(this)?"Usage access is on":"Usage access is off",13,MUTED,false);
         LinearLayout color=card(); text(color,"Grayscale",19,INK,true); gap(color,7);
         text(color,"Android controls screen colors. Set a grayscale shortcut in Accessibility settings.",14,MUTED,false);
         button(color,"Open color settings",false,v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
