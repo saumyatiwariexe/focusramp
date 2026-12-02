@@ -14,7 +14,7 @@ Students can open distracting apps/sites automatically during study time. FocusR
 6. Native Android prototype plus explicit feasibility/build/device verification status.
 
 ## Deferred
-Cross-device sync, group comparisons, attention tests, scroll counts, research-grade background monitoring, tap shifting, slow scrolling, system grayscale, and randomized efficacy claims.
+Cross-device sync, group comparisons, attention tests, research-grade background monitoring, tap shifting, slow scrolling, automatic system grayscale, and randomized efficacy claims. The Android prototype now counts deduplicated scroll events from selected apps, but cannot reliably identify Reels or Shorts.
 
 ## Acceptance
 - A new visitor can create a plan, inspect its ramp, run a timer, and try a pause without signing up to an application backend.

@@ -19,7 +19,7 @@ The dashboard redesign passed the full browser smoke test at 1440px and 390px: a
 Browser checks use a locally available Playwright-compatible runtime. Set PLAYWRIGHT_MODULE to that module location and CHROMIUM_PATH to the installed Chromium executable when running outside a normal Playwright installation. Test profiles/screenshots are excluded from release source.
 
 ## Android artifact
-Native Java compiled against API 36. The SDK-only build produced a development-signed APK; zip alignment, signature verification and package metadata checks passed. Gradle native-library initialization and ADB daemon startup failed in this environment. No physical-device runtime/interception testing has been completed. The APK must remain labeled experimental.
+Native Java compiled against API 36. The SDK-only build produced a development-signed APK; zip alignment, signature verification and package metadata checks passed. Gradle native-library initialization failed in this environment. On a connected A059 phone running Android 17, portrait and landscape layouts were inspected and selected-app suggestions matched installed packages. The graphical Today and Activity screens, revised pause, 20-second countdown and floating island were visually inspected. A one-minute YouTube bypass returned to the pause after the real minute elapsed while YouTube stayed foreground. Two Instagram feed swipes increased the island from 0 to 2 scrolls. Two YouTube feed swipes did not increase it, demonstrating app-dependent accessibility coverage. The APK remains experimental.
 
 ## Remaining limits
 - No clinical, educational-outcome, usability-pilot or randomized-trial results.

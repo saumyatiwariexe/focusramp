@@ -18,14 +18,14 @@ Open http://127.0.0.1:4173. The static app is in `dist/`; there is no dependency
 | --- | --- | --- |
 | Web | Exam plan, budget ramp, study timer, local history, export/delete, labeled pause simulation | Cannot intercept other apps or browser tabs; timer time is not verified attention |
 | Chrome extension | Supported-domain navigation pauses, deliberate continue/leave, timed allowance, local decision counts | Unpacked installation; granted minutes are not measured browsing time; not all SPA/offline navigation is covered |
-| Android prototype | Selected-app pause gate, bypasses, local exam guidance and counts | Development APK compiles/signature verifies; device runtime unverified; does not measure or enforce daily usage |
+| Android prototype | Selected-app pause gate, bypasses, local exam guidance, estimated foreground minutes, scroll-event counts and activity charts | Experimental sideloaded APK; accessibility must be enabled by the user; scroll events are not Reel counts and foreground time is an estimate |
 
 These platforms keep separate local stores; there is no cross-device sync. No efficacy study has been conducted.
 
 ## Install companions
 
 - Chrome: see [extension/README.md](extension/README.md); load the extension directory unpacked, or extract `dist/downloads/focusramp-extension.zip` after packaging.
-- Android: read [android/README.md](android/README.md) and the physical-device checklist before using the experimental `dist/downloads/focusramp-experimental.apk`. Compilation is not a claim of reliable device interception.
+- Android: read [android/README.md](android/README.md) and the physical-device checklist before using the experimental `dist/downloads/focusramp-experimental.apk`. One-device testing does not establish reliable interception across phones or app versions.
 
 ## Project guide
 

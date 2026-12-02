@@ -6,5 +6,5 @@
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowBackground">#F5F8F6</item>
     </style>
-    <string name="accessibility_description">With your consent, FocusRamp observes app window changes to show a voluntary pause for selected entertainment apps. It does not read screen text, messages, or browsing content. Disable this service at any time.</string>
+    <string name="accessibility_description">With your consent, FocusRamp observes selected app names and scroll events to show voluntary pauses and a scroll counter. It does not read screen text, messages, or browsing content. Disable this service at any time.</string>
 </resources>
