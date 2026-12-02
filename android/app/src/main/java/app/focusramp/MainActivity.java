@@ -21,12 +21,13 @@ public class MainActivity extends Activity {
     SharedPreferences p;
     LinearLayout root;
     EditText exam, base, floor;
-    CheckBox adult, consent, ramp, islandToggle;
+    CheckBox adult, consent, ramp, islandToggle, touchToggle, grayscaleToggle;
     final List<CheckBox> targets=new ArrayList<>();
     final List<String> targetPackages=new ArrayList<>();
     int page=0;
     @Override public void onCreate(Bundle b) { super.onCreate(b); p=Plan.prefs(this); }
-    @Override protected void onResume() { super.onResume(); PauseService.dismissActive(); render(); }
+    @Override protected void onResume() { super.onResume(); GrayscaleMode.restore(this); PauseService.dismissActive(); render(); }
+    @Override protected void onPause() { PauseService.ownerHidden(); super.onPause(); }
     int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
     GradientDrawable shape(int fill,int radius,int border) {
         GradientDrawable d=new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(radius));
@@ -232,20 +233,28 @@ public class MainActivity extends Activity {
         floor=field(plan,"Exam-day guide (minutes)",""+p.getInt("floor",20),2);
         ramp=check(plan,"Gradually reduce the guide over 14 days",p.getBoolean("ramp",true));
         LinearLayout access=card(); text(access,"Pause controls",19,INK,true); gap(access,8);
-        text(access,"FocusRamp sees selected app names and scroll events. It never reads messages or screen content. Counts stay on this phone.",14,MUTED,false);
+        text(access,"FocusRamp checks the active app name and scroll events. It never reads messages or screen text. Counts stay on this phone.",14,MUTED,false);
         gap(access,6); text(access,"Pause: 10 seconds at open, 20 seconds after your daily guide.",13,MUTED,false);
         gap(access,10); adult=check(access,"I am 18 or older",p.getBoolean("adult",false));
         consent=check(access,"I agree to this accessibility use",p.getBoolean("consent",false));
         islandToggle=check(access,"Show a floating scroll counter",p.getBoolean("island",true));
-        button(access,"Save and enable pauses",true,v->{if(save())startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));});
-        button(access,"Save plan",false,v->{if(save()){page=0;render();}});
+        touchToggle=check(access,"Delay taps and swipes in selected apps",p.getBoolean("touchFriction",false));
+        text(access,"Adds 350 ms before each touch and slightly slows swipes. A floating Off button disables it at once. Single-finger gestures only.",13,MUTED,false);
+        if(enabled()) button(access,"Save changes",true,v->{if(save()){page=0;render();}});
+        else button(access,"Save and enable pauses",true,v->{if(save())startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));});
+        if(LocalDate.now().toString().equals(p.getString("skipDay","")))
+            button(access,"Resume pauses today",false,v->{p.edit().remove("skipDay").apply();render();});
         gap(access,12); text(access,enabled()?"Accessibility access is on":"Accessibility access is off",14,MUTED,false);
         LinearLayout usage=card();text(usage,"Phone usage",19,INK,true);gap(usage,7);
-        text(usage,"Optional Android Usage Access shows app foreground time on this phone. FocusRamp does not read Digital Wellbeing's private data or upload usage.",14,MUTED,false);
+        text(usage,"Optional Android Usage Access shows app foreground time on this phone. FocusRamp does not read Digital Wellbeing's private records or upload usage.",14,MUTED,false);
         button(usage,PhoneUsage.hasAccess(this)?"Manage usage access":"Allow usage access",false,v->openUsageAccess());
         text(usage,PhoneUsage.hasAccess(this)?"Usage access is on":"Usage access is off",13,MUTED,false);
         LinearLayout color=card(); text(color,"Grayscale",19,INK,true); gap(color,7);
-        text(color,"Android controls screen colors. Set a grayscale shortcut in Accessibility settings.",14,MUTED,false);
+        grayscaleToggle=check(color,"Automatically gray selected apps",p.getBoolean("grayscale",false));
+        text(color,GrayscaleMode.available(this)
+                ? "Experimental ADB access is on. Your previous color setting returns when you leave a selected app or turn this off."
+                : "Android does not grant automatic color control to ordinary apps. This switch works only after a one-time ADB development grant. You can still use Android's grayscale shortcut.",14,MUTED,false);
+        button(color,"Restore original colors",false,v->{GrayscaleMode.restore(this);render();});
         button(color,"Open color settings",false,v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         LinearLayout data=card(); text(data,"Your data",19,INK,true); gap(data,8);
         text(data,"Stored on this phone. No account or sync.",14,MUTED,false);
@@ -259,7 +268,7 @@ public class MainActivity extends Activity {
             if(!adult.isChecked()||!consent.isChecked()){p.edit().putBoolean("consent",false).apply();PauseService.dismissActive();Toast.makeText(this,"Confirm age and accessibility use first",Toast.LENGTH_LONG).show();return false;}
             Set<String> selected=new HashSet<>();for(int n=0;n<targets.size();n++)if(targets.get(n).isChecked())selected.add(targetPackages.get(n));
             if(selected.isEmpty()){Toast.makeText(this,"Choose at least one app to pause",Toast.LENGTH_LONG).show();return false;}
-            p.edit().putString("exam",exam.getText().toString().trim()).putInt("base",b).putInt("floor",f).putBoolean("ramp",ramp.isChecked()).putBoolean("adult",true).putBoolean("consent",true).putBoolean("island",islandToggle.isChecked()).putStringSet("targets",selected).apply();
+            p.edit().putString("exam",exam.getText().toString().trim()).putInt("base",b).putInt("floor",f).putBoolean("ramp",ramp.isChecked()).putBoolean("adult",true).putBoolean("consent",true).putBoolean("island",islandToggle.isChecked()).putBoolean("touchFriction",touchToggle.isChecked()).putBoolean("grayscale",grayscaleToggle.isChecked()).putStringSet("targets",selected).apply();
             Toast.makeText(this,"Plan saved",Toast.LENGTH_SHORT).show();return true;
         }catch(Exception e){Toast.makeText(this,"Check the exam date and minute values",Toast.LENGTH_LONG).show();return false;}
     }

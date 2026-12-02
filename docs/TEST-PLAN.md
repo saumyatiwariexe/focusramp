@@ -14,6 +14,7 @@ See extension/README.md and extension/tests. Verify actual browser interception,
 
 ## Android
 Compile and then test on a physical phone: target app switching, accessibility and Usage Access grants/revocation, unknown versus reported phone time, process restart, back/home, keyboard, essential apps, consent, disabling rules, app icons, and navigation at portrait, landscape and large text sizes. Native source inspection does not replace these checks.
+For touch delay, test a single tap and swipe, the floating Off control, an unsupported multi-touch gesture, keyboard entry, Home/system navigation, service removal, and expiry while a gesture is pending. For the development grayscale mode, record the original secure values, verify selected-app activation and restoration on app exit, screen off, and service removal; verify an ordinary install without the ADB grant leaves colors alone.
 
 ## Reporting
 Record exact commands and results in docs/VERIFICATION.md. Mark unavailable tests unverified. Never equate a successful static deployment with native or extension functionality.

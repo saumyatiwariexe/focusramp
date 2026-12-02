@@ -16,8 +16,8 @@ New-Item -ItemType Directory -Force "$output/classes", "$output/dex", "$output/g
 Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
 [xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"
 $manifest.manifest.SetAttribute('package', 'app.focusramp')
-$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '4') | Out-Null
-$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.4.0') | Out-Null
+$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '6') | Out-Null
+$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.5.1') | Out-Null
 $sdkNode = $manifest.CreateElement('uses-sdk')
 $sdkNode.SetAttribute('minSdkVersion', 'http://schemas.android.com/apk/res/android', '26') | Out-Null
 $sdkNode.SetAttribute('targetSdkVersion', 'http://schemas.android.com/apk/res/android', '36') | Out-Null
