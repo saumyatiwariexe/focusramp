@@ -1,0 +1,39 @@
+param(
+    [string]$Sdk = $env:ANDROID_HOME,
+    [string]$Jdk = $env:JAVA_HOME
+)
+$ErrorActionPreference = 'Stop'
+if (-not $Sdk -or -not $Jdk) { throw 'Set ANDROID_HOME and JAVA_HOME, or pass -Sdk and -Jdk.' }
+$project = $PSScriptRoot
+$output = Join-Path $project 'app/build/sdk-local'
+$buildTools = Join-Path $Sdk 'build-tools/36.0.0'
+$androidJar = Join-Path $Sdk 'platforms/android-36/android.jar'
+function Invoke-Checked([string]$Program, [string[]]$Arguments) {
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
+}
+New-Item -ItemType Directory -Force "$output/classes", "$output/dex" | Out-Null
+$sources = @(Get-ChildItem "$project/app/src/main/java" -Filter '*.java' -Recurse | ForEach-Object FullName)
+Invoke-Checked "$Jdk/bin/javac.exe" (@('--release', '17', '-classpath', $androidJar, '-d', "$output/classes") + $sources)
+Invoke-Checked "$Jdk/bin/jar.exe" @('cf', "$output/classes.jar", '-C', "$output/classes", '.')
+Invoke-Checked "$Jdk/bin/java.exe" @('-cp', "$buildTools/lib/d8.jar", 'com.android.tools.r8.D8', '--min-api', '26', '--lib', $androidJar, '--output', "$output/dex", "$output/classes.jar")
+Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
+[xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"
+$manifest.manifest.SetAttribute('package', 'app.focusramp')
+$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '1') | Out-Null
+$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.1.0') | Out-Null
+$sdkNode = $manifest.CreateElement('uses-sdk')
+$sdkNode.SetAttribute('minSdkVersion', 'http://schemas.android.com/apk/res/android', '26') | Out-Null
+$sdkNode.SetAttribute('targetSdkVersion', 'http://schemas.android.com/apk/res/android', '36') | Out-Null
+$manifest.manifest.AppendChild($sdkNode) | Out-Null
+$manifest.Save("$output/AndroidManifest.xml")
+Invoke-Checked "$buildTools/aapt2.exe" @('link', '-o', "$output/unsigned.apk", '-I', $androidJar, '--manifest', "$output/AndroidManifest.xml", "$output/resources.zip")
+Invoke-Checked "$Jdk/bin/jar.exe" @('uf', "$output/unsigned.apk", '-C', "$output/dex", 'classes.dex')
+Invoke-Checked "$buildTools/zipalign.exe" @('-f', '4', "$output/unsigned.apk", "$output/aligned.apk")
+# Development signing only. This disposable key lives in ignored build output.
+if (-not (Test-Path "$output/debug.keystore")) {
+    Invoke-Checked "$Jdk/bin/keytool.exe" @('-genkeypair', '-keystore', "$output/debug.keystore", '-storepass', 'android', '-keypass', 'android', '-alias', 'androiddebugkey', '-dname', 'CN=FocusRamp Development', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '3650')
+}
+Invoke-Checked "$Jdk/bin/java.exe" @('-jar', "$buildTools/lib/apksigner.jar", 'sign', '--ks', "$output/debug.keystore", '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out', "$output/focusramp-experimental.apk", "$output/aligned.apk")
+Invoke-Checked "$Jdk/bin/java.exe" @('-jar', "$buildTools/lib/apksigner.jar", 'verify', "$output/focusramp-experimental.apk")
+Write-Output "Built and signature-verified: $output/focusramp-experimental.apk"

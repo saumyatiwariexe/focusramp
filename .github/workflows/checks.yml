@@ -1,0 +1,19 @@
+name: FocusRamp checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/web-logic.test.mjs extension/tests/core.test.mjs
+      - run: node --check dist/app.js
+      - run: node --check extension/worker.js
+      - run: node --check extension/options.js
+      - run: node --check extension/pause.js

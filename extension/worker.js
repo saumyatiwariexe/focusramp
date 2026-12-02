@@ -1,0 +1,82 @@
+import {SITES, DEFAULTS, settings, budget, dayKey, redirectRules, allowanceRule, cleanDays} from './core.mjs';
+let queue = Promise.resolve();
+function serial(fn) { const next = queue.then(fn); queue = next.catch(() => {}); return next; }
+async function read() { const data = await chrome.storage.local.get(['config','days']); return {config:settings(data.config && typeof data.config === 'object' ? data.config : DEFAULTS), days:cleanDays(data.days)}; }
+async function syncRules(config) {
+  const rules = await chrome.declarativeNetRequest.getDynamicRules();
+  await chrome.declarativeNetRequest.updateDynamicRules({removeRuleIds:rules.map(r=>r.id), addRules:redirectRules(config, chrome.runtime.getURL(''))});
+}
+async function clearAllowance(tabId) {
+  await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[100000+tabId]});
+  await chrome.storage.session.remove(`allow:${tabId}`);
+  await chrome.alarms.clear(`allow:${tabId}`);
+}
+async function cleanup() {
+  const all = await chrome.storage.session.get(null);
+  for (const [key, value] of Object.entries(all)) if (key.startsWith('allow:') && value.expires <= Date.now()) await clearAllowance(Number(key.slice(6)));
+}
+async function initialize() { const {config} = await read(); await syncRules(config); await cleanup(); }
+chrome.runtime.onInstalled.addListener(() => { serial(initialize).catch(console.error); });
+chrome.runtime.onStartup.addListener(() => { serial(initialize).catch(console.error); });
+chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name.startsWith('allow:')) serial(()=>clearAllowance(Number(alarm.name.slice(6)))).catch(console.error); });
+chrome.tabs.onRemoved.addListener(tabId => { serial(async()=>{await clearAllowance(tabId); await chrome.storage.session.remove(`attempt:${tabId}`);}).catch(console.error); });
+async function increment(kind, minutes=0) {
+  const {days} = await read(); const key=dayKey();
+  const day = days[key] || {attempted:0, continued:0, abandoned:0, grantedMinutes:0};
+  day[kind]++; day.grantedMinutes += minutes; days[key]=day;
+  // Rolling local 90-day history, aggregate only.
+  const trimmed = Object.fromEntries(Object.entries(days).sort(([a],[b])=>b.localeCompare(a)).slice(0,90));
+  await chrome.storage.local.set({days:trimmed});
+}
+async function handle(message, sender) {
+  if (sender.id !== chrome.runtime.id) throw new Error('Unknown sender.');
+  const own = chrome.runtime.getURL('');
+  const isOptions = sender.url === `${own}options.html`;
+  const tabId = sender.tab?.id ?? message.tabId;
+  const isPause = sender.url?.startsWith(`${own}pause.html?`) && Number.isInteger(tabId);
+  if (!isOptions && !isPause) throw new Error('Open FocusRamp settings to continue.');
+  await cleanup();
+  if (message.type === 'read') return read();
+  if (message.type === 'save' && isOptions) {
+    const config=settings(message.config); await syncRules(config); await chrome.storage.local.set({config});
+    // Changing a plan revokes old allowances.
+    const rules=await chrome.declarativeNetRequest.getSessionRules();
+    await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:rules.map(r=>r.id)});
+    await chrome.storage.session.clear(); await chrome.alarms.clearAll();
+    return {config};
+  }
+  if (message.type === 'delete' && isOptions) {
+    await syncRules(DEFAULTS);
+    const rules=await chrome.declarativeNetRequest.getSessionRules();
+    await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:rules.map(r=>r.id)});
+    await chrome.storage.local.clear(); await chrome.storage.session.clear(); await chrome.alarms.clearAll(); return {};
+  }
+  if (!isPause || !SITES[message.site] || new URL(sender.url).searchParams.get('site') !== message.site) throw new Error('Invalid pause.');
+  const tab = await chrome.tabs.get(tabId);
+  if (tab.url !== sender.url) throw new Error('This pause is no longer the active page.');
+  const key=`attempt:${tabId}`, {config, days}=await read();
+  if (message.type === 'begin') {
+    if (!config.enabled || !config.sites.includes(message.site)) return {disabled:true};
+    let attempt=(await chrome.storage.session.get(key))[key];
+    if (!attempt || attempt.site !== message.site || attempt.resolved) {
+      attempt={site:message.site, started:Date.now(), resolved:false}; await increment('attempted'); await chrome.storage.session.set({[key]:attempt});
+    }
+    return {started:attempt.started, budget:budget(config), granted:days[dayKey()]?.grantedMinutes || 0};
+  }
+  const attempt=(await chrome.storage.session.get(key))[key];
+  if (!attempt || attempt.resolved || attempt.site !== message.site) throw new Error('This pause has already ended. Reload to start a new pause.');
+  if (message.type === 'leave') { await increment('abandoned'); attempt.resolved=true; await chrome.storage.session.set({[key]:attempt}); await chrome.tabs.update(tabId,{url:'chrome://newtab/'}); return {}; }
+  if (message.type === 'continue') {
+    if (Date.now()-attempt.started < 10000) throw new Error('Take the full ten-second pause first.');
+    const minutes=Number(message.minutes); if (![1,5,15].includes(minutes)) throw new Error('Choose 1, 5 or 15 minutes.');
+    const expires=Date.now()+minutes*60000;
+    await chrome.storage.session.set({[`allow:${tabId}`]:{expires,site:message.site}});
+    await chrome.alarms.create(`allow:${tabId}`,{when:expires});
+    await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[100000+tabId],addRules:[allowanceRule(tabId,message.site)]});
+    await increment('continued',minutes); attempt.resolved=true; await chrome.storage.session.set({[key]:attempt});
+    await chrome.tabs.update(tabId,{url:`https://www.${SITES[message.site].domain}/`}); return {};
+  }
+  throw new Error('Unknown action.');
+}
+chrome.runtime.onMessage.addListener((message,sender,respond)=>{serial(()=>handle(message,sender)).then(data=>respond({ok:true,...data}),error=>respond({ok:false,error:error.message}));return true;});

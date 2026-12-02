@@ -1,0 +1,63 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const path=require('node:path');const fs=require('node:fs');const assert=require('node:assert/strict');
+(async()=>{
+ const root=path.resolve('dist');
+ const server=require('node:http').createServer((req,res)=>{
+  const requested=path.resolve(root,'.'+(new URL(req.url,'http://localhost').pathname==='/'?'/index.html':new URL(req.url,'http://localhost').pathname));
+  if(!requested.startsWith(root+path.sep)){res.writeHead(403).end();return;}
+  fs.readFile(requested,(error,data)=>{if(error){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.svg':'image/svg+xml'})[path.extname(requested)]||'application/octet-stream');res.end(data);});
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true});
+ try{
+  const context=await browser.newContext({viewport:{width:1440,height:1080},acceptDownloads:true});
+  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.locator('#setup-plan').click();
+  await page.locator('#exam-name').fill('Semester finals');
+  const date=new Date();date.setDate(date.getDate()+7);const exam=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  await page.locator('#exam-date').fill(exam);await page.locator('#adult-consent').check();
+  await page.getByRole('button',{name:'Save my plan'}).click();
+  await page.locator('#budget-value').filter({hasText:'30 min'}).waitFor();
+  await page.locator('#focus-task').fill('Revise chapter 3');await page.locator('#start-session').click();
+  const end=await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).activeSession.end);
+  await page.reload();await page.locator('#end-session').waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).activeSession.end),end);
+  await page.locator('#end-session').click();assert.equal(await page.locator('#sessions-completed').innerText(),'0');
+  await page.locator('#try-pause').click();assert.equal(await page.locator('#continue-pause').isDisabled(),true);
+  await page.locator('#leave-pause').click();assert.equal(await page.locator('#pauses-left').innerText(),'1');
+  await page.locator('#try-pause').click();await page.waitForFunction(()=>!document.getElementById('continue-pause').disabled);
+  await page.locator('#continue-pause').click();assert.equal(await page.locator('#pauses-tried').innerText(),'2');
+  fs.mkdirSync(path.resolve('artifacts'),{recursive:true});
+  await page.locator('#toast').waitFor({state:'hidden'});await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:path.resolve('artifacts/web-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.resolve('artifacts/web-mobile.png'),fullPage:true});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.locator('a.nav-link[data-view=privacy]').click();
+  const downloadPromise=page.waitForEvent('download');await page.locator('#export-data').click();const download=await downloadPromise;
+  const data=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.equal(data.plan.examName,'Semester finals');assert.ok(data.events.some(e=>e.type==='demo-continue'));
+  const other=await context.newPage();await other.goto(`http://127.0.0.1:${server.address().port}/#plan`);
+  await other.locator('#exam-name').fill('Unsaved draft');
+  await page.locator('a.nav-link[data-view=today]').click();await page.locator('#try-pause').click();await page.locator('#leave-pause').click();
+  assert.equal(await other.locator('#exam-name').inputValue(),'Unsaved draft');
+  await page.evaluate(()=>{const key='focusramp.web.v1',s=JSON.parse(localStorage.getItem(key)),end=Date.now()-1000;s.activeSession={start:end-15*60000,end,minutes:15,task:'Expired timer QA'};localStorage.setItem(key,JSON.stringify(s));});
+  await Promise.all([page.reload(),other.reload()]);
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).events.filter(e=>e.type==='session-completed').length===1);
+  await page.waitForTimeout(1200);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).events.filter(e=>e.type==='session-completed').length),1);
+  await page.evaluate(()=>{const key='focusramp.web.v1',s=JSON.parse(localStorage.getItem(key)),end=Date.now()+3000;s.activeSession={start:end-15*60000,end,minutes:15,task:'Deletion race QA'};localStorage.setItem(key,JSON.stringify(s));});
+  await page.reload();
+  await other.locator('a.nav-link[data-view=today]').click();await other.locator('#try-pause').click();
+  await other.locator('#pause-dialog').waitFor({state:'visible'});
+  await page.locator('a.nav-link[data-view=privacy]').click();
+  await page.evaluate(()=>new Promise(resolve=>{navigator.locks.request('focusramp.web.v1',()=>new Promise(release=>{window.releaseTestLock=release;resolve();}));}));
+  await page.locator('#delete-data').click();await page.locator('#confirm-delete').click();
+  await page.waitForTimeout(3500);await page.evaluate(()=>window.releaseTestLock());
+  await other.locator('#pause-dialog').waitFor({state:'hidden'});
+  await page.waitForTimeout(1200);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('focusramp.web.v1')),null);
+  assert.equal(await page.locator('#first-run').isVisible(),true);
+  assert.deepEqual(errors,[]);
+  console.log('PASS web browser: onboarding, exam ramp, timer reload/early end, demo immediate leave/10s continue, export, delete, cross-tab draft preservation, expired timer completes exactly once, queued deletion before expiry does not resurrect data and closes pending pause, desktop/mobile no overflow; no page errors.');
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

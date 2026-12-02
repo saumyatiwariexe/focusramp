@@ -1,0 +1,26 @@
+# Verification record
+
+Local verification performed 2026-12-03 (Asia/Kolkata).
+
+## Automated logic
+- `node --test scripts/web-logic.test.mjs`: 14 tests passed for calendar validity, exam-ramp boundaries, plan validation, corrupted records, session restoration and separated metrics.
+- `node --test extension/tests/core.test.mjs`: 6 tests passed for consent, domain rules, budget boundaries, tab allowances and corrupted aggregates.
+- Android `RampBudgetTest`: 9 checks passed for deterministic budget logic.
+- Web and extension JavaScript syntax checks passed.
+
+## Real Chromium browser checks
+`extension/tests/browser-smoke.cjs` verified default-off behavior, opt-in settings, an actual selected-domain redirect, ten-second countdown, reload deduplication, continuation allowance, another tab's independent pause, immediate leave, deletion and rule cleanup. External target-site content loading was not required; the browser's actual redirect and destination were checked. Desktop/mobile rendering had no horizontal overflow or page errors.
+
+`scripts/web-smoke.cjs` uses an isolated browser profile and temporary loopback server. It verifies plan creation, the seven-day budget, timer reload recovery, early-end accounting, demo leave and timed continuation, JSON export, deletion and first-run reset. Desktop (1440px) and mobile (390px) screenshots were visually inspected. No page errors or horizontal overflow were observed.
+
+Browser checks use a locally available Playwright-compatible runtime. Set PLAYWRIGHT_MODULE to that module location and CHROMIUM_PATH to the installed Chromium executable when running outside a normal Playwright installation. Test profiles/screenshots are excluded from release source.
+
+## Android artifact
+Native Java compiled against API 36. The SDK-only build produced a development-signed APK; zip alignment, signature verification and package metadata checks passed. Gradle native-library initialization and ADB daemon startup failed in this environment. No physical-device runtime/interception testing has been completed. The APK must remain labeled experimental.
+
+## Remaining limits
+- No clinical, educational-outcome, usability-pilot or randomized-trial results.
+- No shared backend, cross-device sync or measured whole-device usage.
+- Extension browser tests do not establish coverage of every SPA, offline navigation, browser version, alarm timing or service-worker lifecycle combination.
+- Private hosting access is separate from application data storage and may require the owner's ChatGPT sign-in.
+- A successful deployment must be confirmed by the Sites service; the expected URL alone is not proof of publication.
