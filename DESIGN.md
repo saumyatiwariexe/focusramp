@@ -24,3 +24,7 @@ Only completed timer records contribute to graphs and aggregate stats. Demo choi
 ## Accessibility
 
 Semantic buttons and labels, a skip link, visible keyboard focus, reduced-motion handling, native dialogs for pauses/deletion, readable responsive layouts, textual metric units, and chart cell labels/titles. Activity cells encode quantity through accessible labels as well as color. Form identifiers and existing application behaviors are preserved.
+
+## Android
+
+The native app uses a quiet green and off-white palette with system Roboto. A short Today screen shows pause status, choice counts, and selected-app minutes against the daily guide. Set up contains detected installed apps, the exam plan, accessibility disclosure, and local data controls. The layout fills tall phones and centers content at a maximum width of 600 dp in landscape. Touch controls are at least 48 dp high. The pause overlay uses one prominent Leave action and lighter continue and bypass actions, with an always-visible way to turn pauses off for the day.

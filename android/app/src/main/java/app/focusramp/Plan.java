@@ -8,8 +8,8 @@ import java.util.Set;
 import java.util.HashSet;
 
 final class Plan {
-    static final String[] PACKAGES = {"com.google.android.youtube", "com.instagram.android", "com.reddit.frontpage"};
-    static final String[] LABELS = {"YouTube", "Instagram (including messages)", "Reddit"};
+    static final String[] PACKAGES = {"com.google.android.youtube", "com.instagram.android", "com.reddit.frontpage", "com.facebook.katana", "com.twitter.android", "com.zhiliaoapp.musically"};
+    static final String[] LABELS = {"YouTube", "Instagram (including messages)", "Reddit", "Facebook", "X", "TikTok"};
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("focusramp", Context.MODE_PRIVATE); }
     static int budget(SharedPreferences p) {
         int base = p.getInt("base", 60), floor = p.getInt("floor", 20);

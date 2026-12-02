@@ -20,8 +20,8 @@ Invoke-Checked "$Jdk/bin/java.exe" @('-cp', "$buildTools/lib/d8.jar", 'com.andro
 Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
 [xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"
 $manifest.manifest.SetAttribute('package', 'app.focusramp')
-$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '1') | Out-Null
-$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.1.0') | Out-Null
+$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '2') | Out-Null
+$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.2.0') | Out-Null
 $sdkNode = $manifest.CreateElement('uses-sdk')
 $sdkNode.SetAttribute('minSdkVersion', 'http://schemas.android.com/apk/res/android', '26') | Out-Null
 $sdkNode.SetAttribute('targetSdkVersion', 'http://schemas.android.com/apk/res/android', '36') | Out-Null
