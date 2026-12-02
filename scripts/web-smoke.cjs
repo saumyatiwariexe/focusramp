@@ -8,11 +8,12 @@ const path=require('node:path');const fs=require('node:fs');const assert=require
   fs.readFile(requested,(error,data)=>{if(error){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.svg':'image/svg+xml'})[path.extname(requested)]||'application/octet-stream');res.end(data);});
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,args:['--no-proxy-server','--proxy-bypass-list=<-loopback>']});
  try{
   const context=await browser.newContext({viewport:{width:1440,height:1080},acceptDownloads:true});
+  await context.route('https://focusramp.test/**',async route=>{const url=new URL(route.request().url());const requested=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));if(!requested.startsWith(root+path.sep))return route.fulfill({status:403,body:''});try{const body=fs.readFileSync(requested);await route.fulfill({status:200,body,contentType:({'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.svg':'image/svg+xml','.ttf':'font/ttf','.png':'image/png'})[path.extname(requested)]||'application/octet-stream'});}catch{return route.fulfill({status:404,body:''});}});
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.goto('https://focusramp.test/app.html');
   fs.mkdirSync(path.resolve('artifacts'),{recursive:true});
   assert.equal(await page.evaluate(()=>localStorage.getItem('focusramp.web.v1')),null,'A new profile must not contain seeded activity');
   for(const id of ['stats-total-minutes','stats-total-sessions','stats-streak','stats-active-days'])assert.equal(await page.locator(`#${id}`).innerText(),'0',`${id} must start empty`);
@@ -67,7 +68,7 @@ const path=require('node:path');const fs=require('node:fs');const assert=require
   await page.locator('a.nav-link[data-view=privacy]').click();
   const downloadPromise=page.waitForEvent('download');await page.locator('#export-data').click();const download=await downloadPromise;
   const data=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.equal(data.plan.examName,'Semester finals');assert.ok(data.events.some(e=>e.type==='demo-continue'));
-  const other=await context.newPage();await other.goto(`http://127.0.0.1:${server.address().port}/#plan`);
+  const other=await context.newPage();await other.goto('https://focusramp.test/app.html#plan');
   await other.locator('#exam-name').fill('Unsaved draft');
   await page.locator('a.nav-link[data-view=tools]').click();await page.locator('#try-pause').click();await page.locator('#leave-pause').click();
   assert.equal(await other.locator('#exam-name').inputValue(),'Unsaved draft');

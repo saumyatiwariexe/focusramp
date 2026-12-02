@@ -17,7 +17,7 @@ Open http://127.0.0.1:4173. The static app is in `dist/`; there is no dependency
 | Platform | Scope | Limitations |
 | --- | --- | --- |
 | Web | Exam plan, budget ramp, study timer, local history, export/delete, labeled pause simulation | Cannot intercept other apps or browser tabs; timer time is not verified attention |
-| Chrome extension | Supported-domain navigation pauses, deliberate continue/leave, timed allowance, local decision counts | Unpacked installation; granted minutes are not measured browsing time; not all SPA/offline navigation is covered |
+| Chrome extension | Supported-domain navigation pauses, deliberate continue/leave, timed allowance, optional page grayscale, slowed scrolling, supported click delay, local scroll-burst and decision counts | Unpacked installation; page effects can vary by website; granted minutes are not measured browsing time; not all SPA/offline navigation is covered |
 | Android prototype | Selected-app pause gate, app icons, local exam guidance, charts, scroll-event counts and optional Android-reported app time | Experimental sideloaded APK; accessibility and optional Usage Access require separate user grants; scroll events are not Reel counts and FocusRamp's own guided time is an estimate |
 
 These platforms keep separate local stores; there is no cross-device sync. No efficacy study has been conducted.

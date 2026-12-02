@@ -82,3 +82,21 @@ export function weekData(events, today = localDay(), offset = 0) {
     totalSessions: days.reduce((total, day) => total + day.sessions, 0),
   };
 }
+
+/** Seven-day outcomes, excluding demonstrations and unfinished active timers. */
+export function recentInsights(events, today = localDay()) {
+  const end=checkedToday(today), rows=activityDays(events,today,14);
+  const previous=rows.slice(0,7), current=rows.slice(7);
+  const minutes=current.reduce((sum,day)=>sum+day.minutes,0);
+  const previousMinutes=previous.reduce((sum,day)=>sum+day.minutes,0);
+  const active=current.filter(day=>day.sessions>0);
+  const completed=current.reduce((sum,day)=>sum+day.sessions,0);
+  let ended=0;
+  for(const event of Array.isArray(events)?events:[]){
+    if(event?.type!=='session-ended'||!Number.isFinite(event.time))continue;
+    const date=new Date(event.time);if(!Number.isFinite(date.getTime()))continue;
+    const day=ordinal(localDay(date));if(day>=end-6&&day<=end)ended++;
+  }
+  const best=active.reduce((best,day)=>!best||day.minutes>best.minutes?day:best,null);
+  return {minutes,previousMinutes,change:minutes-previousMinutes,completed,ended,completionRate:completed+ended?Math.round(completed/(completed+ended)*100):null,averageActiveDay:active.length?Math.round(minutes/active.length):0,bestDay:best};
+}

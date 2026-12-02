@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
  const context=await chromium.launchPersistentContext(path.join(extension,'.browser-profile',String(Date.now())),{
    executablePath:process.env.CHROMIUM_PATH,
    channel:process.env.CHROMIUM_PATH ? undefined : 'chromium',headless:true,
-   args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]
+   args:['--enable-extensions',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]
  });
  try{
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');

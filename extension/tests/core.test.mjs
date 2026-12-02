@@ -36,5 +36,12 @@ test('allowances take priority and only apply to the selected tab and domain',()
 });
 test('corrupted aggregate data is safely normalized',()=>{
  assert.deepEqual(cleanDays(null),{});assert.deepEqual(cleanDays([]),{});
- assert.deepEqual(cleanDays({'2026-12-02':{attempted:3,continued:-2,abandoned:'bad',grantedMinutes:Infinity},foo:{attempted:8}}),{'2026-12-02':{attempted:3,continued:0,abandoned:0,grantedMinutes:0}});
+ assert.deepEqual(cleanDays({'2026-12-02':{attempted:3,continued:-2,abandoned:'bad',grantedMinutes:Infinity},foo:{attempted:8}}),{'2026-12-02':{attempted:3,continued:0,abandoned:0,grantedMinutes:0,scrollBursts:0,siteScrolls:{youtube:0,instagram:0,reddit:0}}});
+});
+test('page effects are opt in and malformed scroll counts are discarded',()=>{
+ assert.equal(settings({}).grayscale,false);
+ assert.equal(settings({touchDelay:true,slowScroll:true,scrollCounting:true}).touchDelay,false);
+ assert.equal(settings({adult:true,touchDelay:true,slowScroll:true,scrollCounting:true}).touchDelay,true);
+ const day=cleanDays({'2026-12-02':{scrollBursts:4,siteScrolls:{youtube:3,instagram:-1,reddit:'bad'}}})['2026-12-02'];
+ assert.equal(day.scrollBursts,4);assert.deepEqual(day.siteScrolls,{youtube:3,instagram:0,reddit:0});
 });

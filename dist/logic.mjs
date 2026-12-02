@@ -1,4 +1,6 @@
 export const SITES = ['YouTube', 'Instagram', 'Reddit'];
+export function previewSettings(plan) { return {touchDelay:plan?.preview?.touchDelay===true,grayscale:plan?.preview?.grayscale===true,scrollCounting:plan?.preview?.scrollCounting!==false}; }
+export function validPreview(value) { return value===undefined || Boolean(value && typeof value==='object' && ['touchDelay','grayscale','scrollCounting'].every(key=>typeof value[key]==='boolean')); }
 export function localDay(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 }
@@ -16,7 +18,7 @@ export function budgetFor(plan, today = localDay()) {
   return Math.round(plan.minBudget+(plan.baseBudget-plan.minBudget)*Math.max(0,days)/14);
 }
 export function validatePlan(plan) {
-  return Boolean(plan && typeof plan.examName==='string' && plan.examName.trim().length>0 && plan.examName.length<=80 && Number.isFinite(dateNumber(plan.examDate)) && Number.isInteger(plan.baseBudget) && plan.baseBudget>=5 && plan.baseBudget<=480 && Number.isInteger(plan.minBudget) && plan.minBudget>=5 && plan.minBudget<=plan.baseBudget && typeof plan.rampEnabled==='boolean' && plan.adult===true && Array.isArray(plan.sites) && plan.sites.length>0 && plan.sites.every(s=>SITES.includes(s)));
+  return Boolean(plan && typeof plan.examName==='string' && plan.examName.trim().length>0 && plan.examName.length<=80 && Number.isFinite(dateNumber(plan.examDate)) && Number.isInteger(plan.baseBudget) && plan.baseBudget>=5 && plan.baseBudget<=480 && Number.isInteger(plan.minBudget) && plan.minBudget>=5 && plan.minBudget<=plan.baseBudget && typeof plan.rampEnabled==='boolean' && plan.adult===true && Array.isArray(plan.sites) && plan.sites.length>0 && plan.sites.every(s=>SITES.includes(s)) && validPreview(plan.preview));
 }
 export function newState() { return {version:1,plan:null,events:[],activeSession:null}; }
 function validTime(value) { return Number.isFinite(value) && value >= 0 && value <= 8640000000000000 && Number.isFinite(new Date(value).getTime()); }

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /app.html
+Disallow: /downloads/
+
+Sitemap: https://focusramp-study-6f6ef8.chippercaramel8.chatgpt.site/sitemap.xml

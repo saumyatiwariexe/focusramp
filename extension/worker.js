@@ -51,15 +51,42 @@ async function increment(kind, minutes=0) {
   const trimmed = Object.fromEntries(Object.entries(days).sort(([a],[b])=>b.localeCompare(a)).slice(0,90));
   await chrome.storage.local.set({days:trimmed});
 }
+async function contentMessage(message,sender,site){
+  const {config,days}=await read(),active=config.sites.includes(site)&&Boolean(config.enabled||config.touchDelay||config.slowScroll||config.grayscale||config.scrollCounting),tabId=sender.tab.id;
+  if(message.type==='content-config')return {active,site,preferences:{touchDelay:active&&config.touchDelay,slowScroll:active&&config.slowScroll,grayscale:active&&config.grayscale,scrollCounting:active&&config.scrollCounting},scrolls:days[dayKey()]?.siteScrolls?.[site]||0};
+  if(message.type==='effects-off'){
+    // An immediate global off for page effects; the user's pause plan stays intact.
+    const next={...config,touchDelay:false,slowScroll:false,grayscale:false,scrollCounting:false};
+    await chrome.storage.local.set({config:next});return {};
+  }
+  if(message.type==='leave-site'){await clearAllowance(tabId);await chrome.tabs.update(tabId,{url:'chrome://newtab/'});return {};}
+  if(message.type==='scroll-burst'&&active&&config.scrollCounting){
+    const key=`scroll:${tabId}`,last=(await chrome.storage.session.get(key))[key]||0;
+    if(Date.now()-last<700)return {counted:false};
+    await chrome.storage.session.set({[key]:Date.now()});
+    const date=dayKey(),day=days[date]||{attempted:0,continued:0,abandoned:0,grantedMinutes:0,scrollBursts:0,siteScrolls:{youtube:0,instagram:0,reddit:0}};
+    day.scrollBursts++;day.siteScrolls[site]++;days[date]=day;
+    await chrome.storage.local.set({days:Object.fromEntries(Object.entries(days).sort(([a],[b])=>b.localeCompare(a)).slice(0,90))});
+    return {counted:true,scrolls:day.siteScrolls[site]};
+  }
+  throw new Error('This page action is not available.');
+}
 async function handle(message, sender) {
   if (sender.id !== chrome.runtime.id) throw new Error('Unknown sender.');
   const own = chrome.runtime.getURL('');
-  const isOptions = sender.url === `${own}options.html`;
+  const isOptions = sender.url === `${own}options.html` || sender.url === `${own}popup.html`;
+  const contentSite=Object.keys(SITES).find(site=>isSiteUrl(sender.url,site));
+  if(contentSite&&sender.frameId===0&&Number.isInteger(sender.tab?.id))return contentMessage(message,sender,contentSite);
   const tabId = sender.tab?.id ?? message.tabId;
   const isPause = sender.url?.startsWith(`${own}pause.html?`) && Number.isInteger(tabId);
   if (!isOptions && !isPause) throw new Error('Open FocusRamp settings to continue.');
   await cleanup();
   if (message.type === 'read') return read();
+  if (message.type === 'effects-off' && isOptions) {
+    const {config}=await read();
+    await chrome.storage.local.set({config:{...config,touchDelay:false,slowScroll:false,grayscale:false,scrollCounting:false}});
+    return {};
+  }
   if (message.type === 'save' && isOptions) {
     const config=settings(message.config); await syncRules(config); await chrome.storage.local.set({config});
     // Changing a plan revokes old allowances.
