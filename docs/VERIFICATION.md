@@ -3,12 +3,14 @@
 Local verification performed 2026-12-03 (Asia/Kolkata).
 
 ## Automated logic
+- Dashboard revision: `node --test scripts/stats.test.mjs scripts/web-logic.test.mjs extension/tests/core.test.mjs`: 32 tests passed, including completed-only totals, streaks, 84-day activity, Monday–Sunday weeks, invalid records, leap days and local dates across DST.
 - `node --test scripts/web-logic.test.mjs`: 14 tests passed for calendar validity, exam-ramp boundaries, plan validation, corrupted records, session restoration and separated metrics.
 - `node --test extension/tests/core.test.mjs`: 6 tests passed for consent, domain rules, budget boundaries, tab allowances and corrupted aggregates.
 - Android `RampBudgetTest`: 9 checks passed for deterministic budget logic.
 - Web and extension JavaScript syntax checks passed.
 
 ## Real Chromium browser checks
+The dashboard redesign passed the full browser smoke test at 1440px and 390px: a fresh profile has zero stats and no seeded history; isolated test-only 15/25/45-minute records yield 85 minutes, three sessions, a three-day streak and three active days. Heatmap dates, weekly bars, day selection and week navigation match the records. Timer reload, export/delete, single completion across tabs and deletion-before-expiry regressions also passed. Fixture history exists only in the isolated test browser and is not shipped.
 `extension/tests/browser-smoke.cjs` verified default-off behavior, opt-in settings, an actual selected-domain redirect, ten-second countdown, reload deduplication, continuation allowance, another tab's independent pause, immediate leave, deletion and rule cleanup. External target-site content loading was not required; the browser's actual redirect and destination were checked. Desktop/mobile rendering had no horizontal overflow or page errors.
 
 `scripts/web-smoke.cjs` uses an isolated browser profile and temporary loopback server. It verifies plan creation, the seven-day budget, timer reload recovery, early-end accounting, demo leave and timed continuation, JSON export, deletion and first-run reset. Desktop (1440px) and mobile (390px) screenshots were visually inspected. No page errors or horizontal overflow were observed.

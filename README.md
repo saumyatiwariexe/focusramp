@@ -1,6 +1,6 @@
 # FocusRamp
 
-An exam-aware focus planner for adult students, with a local-first web app, Chrome companion, and experimental Android app. No paid API, database, analytics service, or application account is required.
+An exam-aware focus planner for adult students, with a local-first web app, Chrome companion, and experimental Android app. The dashboard shows completed timer totals, streaks, a 12-week activity grid, and a browsable weekly chart. No paid API, database, analytics service, or application account is required.
 
 ## Run the web app
 

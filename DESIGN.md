@@ -1,30 +1,26 @@
-# FocusRamp design system
-
-<!-- impeccable:design-schema 1 -->
+﻿# FocusRamp interface
 
 ## Direction
 
-A calm, legible study companion. The dashboard is an Operate surface: familiar navigation, clear actions, explicit distinction between a real timer and a demonstration. The signature is the descending exam-budget timetable, built from real user settings rather than fabricated usage.
+A familiar progress dashboard inspired by coding-practice profiles: neutral charcoal navigation and text, white panels on a cool light-gray background, and green reserved for study activity. Dashboard is an Operate surface. Progress is visible first; setup, timer, companion tools, and settings are distinct tasks.
 
-## Palette and type
+## Information hierarchy
 
-- Deep evergreen #153e35: primary action and focus area.
-- Leaf #d3f2b7: action against evergreen; selected focus state.
-- Pale sage #edf3ed: navigation, and #f5f7f5: working background.
-- Ink #203a34; secondary #5a6e67; borders #dce4de.
-- System Segoe UI/Arial sans stack, no remote fonts or paid assets. This is an explicit implementation constraint.
-- 16px default text; task labels 14px; secondary metadata 12px; heading 28–38px. Timer uses tabular numerals.
+1. Recorded focus minutes, completed sessions, current streak, and active days.
+2. A 12-week contribution-style activity grid beside a navigable seven-day minutes chart.
+3. A compact focus timer and next-exam summary.
+4. Recent timer sessions.
 
-## Structure
+The exam screen contains the form and projected screen-time allowance chart. Tools contains the clearly labeled pause simulation, its separate metrics, and companion downloads. Settings contains export/deletion and concise privacy/capability explanations.
 
-Desktop: 228px rail, thin date header, 48px workspace inset. Focus timer and next milestone lead. Ramp chart and labeled pause demo follow. Real timer results and synthetic demo metrics are separate labels in the activity strip.
+## Visual rules
 
-Mobile: navigation becomes a compact top row. All content uses one column with focus timer first. Forms remain inline; dialogs are reserved for a deliberate pause and destructive deletion.
+System Segoe UI/Arial stack. Main text #262626, supporting text #65686d, page #f4f5f7, panels #ffffff, borders #e5e7eb. Green intensity steps range from #ebedf0 for zero minutes through #bce2c5, #78c88f, #39a65a, and #21733d. Panel corners 10px, controls 6px. Main content max width1248px. Desktop uses horizontal tabs, a four-column statistics strip, and two-column work areas. Mobile keeps tabs at the top and stacks work areas; summary stats become two columns.
 
-## Interaction and accessibility
+## Measurement semantics
 
-Visible focus rings, semantic labels, native dialogs and their keyboard behavior, skip link, reduced motion support, no color-only data. Main controls are at least 44px tall. Empty states never pretend real measurements exist. Storage failures have a visible warning. User-entered strings are rendered with textContent.
+Only completed timer records contribute to graphs and aggregate stats. Demo choices never appear as study progress. Counts represent retained browser history, not lifetime device usage. A timer measures elapsed time, not attention. Planned screen time is an allowance, not measured or enforced usage. Empty graphs remain visibly empty with explanatory copy; no synthetic progress is inserted into a fresh profile.
 
-## Truthfulness
+## Accessibility
 
-No automatic app blocking claim on web. The timer measures elapsed timer duration, not attention. Demo choices are labeled throughout. Browser extension settings and data remain separate. No fabricated testimonials, usage reductions, cohorts, charts, or research results.
+Semantic buttons and labels, a skip link, visible keyboard focus, reduced-motion handling, native dialogs for pauses/deletion, readable responsive layouts, textual metric units, and chart cell labels/titles. Activity cells encode quantity through accessible labels as well as color. Form identifiers and existing application behaviors are preserved.
