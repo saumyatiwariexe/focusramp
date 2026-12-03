@@ -37,8 +37,8 @@ $buildConfig = "package app.focusramp;`npublic final class BuildConfig {`n  publ
 Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
 [xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"
 $manifest.manifest.SetAttribute('package', 'app.focusramp')
-$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '8') | Out-Null
-$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.6.1') | Out-Null
+$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '9') | Out-Null
+$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.6.2') | Out-Null
 if ($AiLoopbackTest) { $manifest.manifest.application.SetAttribute('usesCleartextTraffic', 'http://schemas.android.com/apk/res/android', 'true') | Out-Null }
 $sdkNode = $manifest.CreateElement('uses-sdk')
 $sdkNode.SetAttribute('minSdkVersion', 'http://schemas.android.com/apk/res/android', '26') | Out-Null

@@ -13,7 +13,7 @@ android {
     compileSdk 36
     buildFeatures { buildConfig true }
     defaultConfig {
-        applicationId 'app.focusramp'; minSdk 26; targetSdk 36; versionCode 8; versionName '0.6.1'
+        applicationId 'app.focusramp'; minSdk 26; targetSdk 36; versionCode 9; versionName '0.6.2'
         buildConfigField 'String', 'SUPABASE_URL', '"' + cloudUrl + '"'
         buildConfigField 'String', 'SUPABASE_PUBLISHABLE_KEY', '"' + cloudKey + '"'
         buildConfigField 'String', 'AI_ENDPOINT', '"' + aiEndpoint + '"'

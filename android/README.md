@@ -1,6 +1,6 @@
 # FocusRamp Android
 
-Android 8+ native Java application. The downloadable 0.6.1 APK uses Android Views and local SharedPreferences and needs no account for local use. Optional Supabase account sync is unavailable in this build because public client values are not configured. Optional Gemini intensity requires internet access and a working server key. This is a sideloaded development-signed APK, not a Play Store release.
+Android 8+ native Java application. The downloadable 0.6.2 APK uses Android Views and local SharedPreferences and needs no account for local use. Optional Supabase account sync is unavailable in this build because public client values are not configured. Optional Gemini intensity requires internet access and a working server key. This is a sideloaded development-signed APK, not a Play Store release.
 
 ## Implemented
 
@@ -50,7 +50,7 @@ java -cp app/build/test-classes RampBudgetTest
 
 The SDK-only build and APK signature verification passed in the development environment; nine budget checks passed. Gradle was blocked by native-platform.dll initialization. On a connected A059 phone running Android 17, the redesigned Today and Activity screens showed the vector navigation and installed YouTube/Instagram icons. With Usage Access off, phone-time values showed as unknown; after the user granted it, Android reported selected-app minutes and per-app bars. Accessibility stayed enabled after the APK update. Earlier device tests inspected portrait and landscape layouts, installed-app suggestions, the revised accessibility overlay, and a real 1-minute bypass that returned to the pause with YouTube foreground. Instagram scrolls registered while two YouTube feed swipes did not. Android 1.3 font scale was inspected and restored afterward. The new A059 test verified a continued Instagram pause, delayed swipe and tap replay, the floating Off control, and grayscale setting changing from `0/null` to `1/0` during Instagram and back to `0/null` on returning to FocusRamp. A Recent Apps switch initially made all effects disappear; the 0.5.1 package-event recovery restored the pause and, during an active allowance, the touch pill and grayscale. Keyboard, multi-touch, calls, screen lock, other devices, and service-crash restoration remain unverified. This is one-device verification, not a reliability claim across Android versions.
 
-Version 0.6.1 passed intervention-stage, AI validation, and local-midnight checks plus SDK compilation and signature verification. A full 0.6.1 phone intervention run and live Gemini call are tracked in the [verification record](../docs/VERIFICATION.md).
+Version 0.6.2 passed intervention-stage, AI validation, and local-midnight checks plus SDK compilation and signature verification. A full 0.6.2 phone intervention run and the successful synthetic live Gemini call are tracked in the [verification record](../docs/VERIFICATION.md).
 
 Install the experimental APK only on a consenting adult's test device. Open it, review the disclosure, choose apps, save, then use its Accessibility Settings button to enable FocusRamp. Android may require the user to allow restricted settings for a sideloaded app. Do not automate or bypass that OS consent. You can disable FocusRamp in Android Accessibility Settings or uninstall it at any time.
 

@@ -213,6 +213,8 @@ public class PauseService extends AccessibilityService {
         hideIsland();
         LinearLayout pill=new LinearLayout(this); pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(16),dp(3),dp(3),dp(3)); pill.setBackground(shape(0xff262626));
+        // Consume counter taps so they cannot activate a control in the app underneath.
+        pill.setOnClickListener(view->updateIsland());
         TextView v = new TextView(this); v.setTextSize(13); v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         v.setTextColor(Color.WHITE); v.setGravity(Gravity.CENTER); pill.addView(v); island=v;
         if(effects) {
@@ -224,8 +226,7 @@ public class PauseService extends AccessibilityService {
         }
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(-2,-2,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                effects?WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE:
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         params.gravity=Gravity.TOP | Gravity.CENTER_HORIZONTAL; params.y=dp(10);
         try { wm.addView(pill,params); islandView=pill; islandEffects=effects; updateIsland(); }
@@ -300,6 +301,7 @@ public class PauseService extends AccessibilityService {
         capture.setOnTouchListener((v,event)->captureTouch(event));
         LinearLayout pill=new LinearLayout(this); pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(12),dp(3),dp(3),dp(3)); pill.setBackground(shape(0xff172a21));
+        pill.setOnClickListener(v->updateTouchLabel());
         TextView label=new TextView(this); label.setTextColor(Color.WHITE); label.setTextSize(13);
         pill.addView(label); touchLabel=label; updateTouchLabel();
         Button off=new Button(this); off.setText("Effects off"); off.setAllCaps(false); off.setTextSize(13);
