@@ -1,50 +1,42 @@
 # FocusRamp
 
-An exam-aware focus planner for adults, with a [public web app](https://focusramp.vercel.app/), Chrome companion, and experimental Android app. Set an exam goal, start a focus timer, and see completed sessions in a graphical dashboard. The current local tools work without signing in.
+FocusRamp helps adults make distracting app and site visits deliberate while preparing for an exam. Set your own allowance, see how it changes toward exam day, and use a study timer. The current web dashboard opens without an account.
 
-<p align="center">
-  <img src="docs/assets/focusramp-dashboard-example.png" width="390" alt="FocusRamp mobile dashboard showing a study activity grid, weekly bar chart, focus timer, and exam plan with synthetic example data">
-</p>
+**Submit and try:** [Public landing page](https://focusramp.vercel.app/) | [Open the dashboard](https://focusramp.vercel.app/app.html) | [GitHub release: Android APK and Chrome ZIP](https://github.com/saumyatiwariexe/focusramp/releases/tag/submission-v0.6.0)
 
-<p align="center"><em>Actual web app capture with synthetic example activity. No personal phone data is shown.</em></p>
+## What to show in 90 seconds
 
-## Run the web app
+1. In the [web dashboard](https://focusramp.vercel.app/app.html), choose an exam date and preview the daily allowance ramp.
+2. Start a focus timer; the completed-session chart and history show recorded study time, not verified attention.
+3. Try the labeled pause simulation and choose to leave or continue. Its events are separate from study progress.
+4. On Android, show selected app icons, today's activity, and the optional pause intervention. The Android build is an experimental sideload that needs Accessibility permission.
 
-Install Node.js 22+ and run:
+See the [demo script](docs/DEMO.md), [verification record](docs/VERIFICATION.md), and [privacy and measurement limits](docs/PRIVACY.md).
 
-```sh
-node scripts/serve.mjs
-```
+## Platforms
 
-Open http://127.0.0.1:4173. The static app is in `dist/`. The live frontend is at [focusramp.vercel.app](https://focusramp.vercel.app/). Vercel builds a deployable copy in `build/` with the correct public domain in SEO metadata; see [Vercel deployment](docs/VERCEL.md).
-
-## What works where
-
-| Platform | Scope | Limitations |
+| Platform | Available behavior | Boundary |
 | --- | --- | --- |
-| Web | Exam plan, budget ramp, study timer, local history, export/delete, labeled pause simulation | Cannot intercept other apps or browser tabs; timer time is not verified attention |
-| Chrome extension | Supported-domain navigation pauses, deliberate continue/leave, timed allowance, optional page grayscale, slowed scrolling, supported click delay, local scroll-burst and decision counts | Unpacked installation; page effects can vary by website; granted minutes are not measured browsing time; not all SPA/offline navigation is covered |
-| Android prototype | Selected-app pause gate, app icons, local exam guidance, charts, scroll-event counts and optional Android-reported app time | Experimental sideloaded APK; accessibility and optional Usage Access require separate user grants; scroll events are not Reel counts and FocusRamp's own guided time is an estimate |
+| Web | Exam plan, allowance ramp, focus timer, charts, export and deletion, pause simulation | Cannot intercept other apps or browser tabs; a timer does not verify attention |
+| Chrome extension | Supported-domain pause gates, deliberate continue/leave, temporary allowance, optional page effects and local event counts | Unpacked installation; website behavior and alarm timing vary; granted minutes are not measured browsing time |
+| Android | Selected-app pause, installed-app icons, scroll-event count, guided-time charts, optional Android Usage Access and interventions | Experimental APK; permissions require user grants; scroll events are not Reel counts |
 
-These platforms currently keep separate local stores. Optional per-user Supabase account sync is being implemented and is **not live yet**; the published Android APK does not include sync. No efficacy study has been conducted.
+Each platform has its own local data. The public web app does not require sign-up. Supabase account sync is optional and manually triggered; the database is configured, but public Google sign-in and two-account acceptance testing are pending. The distributed Android build has no cloud sync. No study has established an effect on grades or well-being.
 
-## Install companions
+## Gemini prototype
 
-- Chrome: see [extension/README.md](extension/README.md) to load the extension directory unpacked. The store candidate is still being verified.
-- Android: read [android/README.md](android/README.md) and the physical-device checklist before using the experimental `dist/downloads/focusramp-experimental.apk`. One-device testing does not establish reliable interception across phones or app versions.
-- Planned cloud sync: per-user Supabase accounts. Local use needs no cloud account; see [cloud setup](supabase/README.md) for implementation status.
+A separate, unmerged [Gemini insights prototype](https://github.com/saumyatiwariexe/focusramp/tree/feature/account-login-gemini-insights) explores optional study suggestions from a user-approved seven-day aggregate snapshot. It does not continuously watch the device or change intervention settings. Gemini is not active in the submitted web, extension, or Android builds; the prototype still needs provider setup and real-account testing.
 
-## Project guide
+## Run from source
 
-- [Agent rules](AGENTS.md) and [product context](PRODUCT.md)
-- [Current PRD](docs/PRD.md) and [original brief](docs/PRD-original.md)
-- [Architecture decisions](docs/ARCHITECTURE.md), [privacy](docs/PRIVACY.md), [design](DESIGN.md)
-- [Development and skills](docs/DEVELOPMENT.md), [test plan](docs/TEST-PLAN.md), [verification](docs/VERIFICATION.md)
-- [Roadmap](docs/ROADMAP.md), [demo and selection brief](docs/DEMO.md)
-- [MIT license](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md), and [preview release draft](docs/releases/v0.5.1-preview.md)
+Install Node.js 22+ and run `node scripts/serve.mjs`, then open `http://127.0.0.1:4173`. The static frontend is in `dist/`. Vercel builds it with `node scripts/build-vercel.mjs`; see [deployment instructions](docs/VERCEL.md).
 
-## Cost and release boundaries
+For the Chrome extension, follow [unpacked installation](extension/README.md). For Android, follow [setup and permissions](android/README.md) and read the [demo release notes](docs/releases/v0.6.0-demo.md). The previous Android 0.5.1 GitHub prerelease remains a historical verified artifact; the current downloadable 0.6.0 demo build is separately labeled experimental.
 
-Local operation is independent of third-party hosting. Hosted access and planned account sync depend on the providers' free-tier terms; perpetual free hosting or free app-store publication is not promised.
+## Project records
 
-Do not claim medical benefit, improved grades, cross-device coverage, or research outcomes. See the verification record for exactly what has been tested.
+- [Product contract](PRODUCT.md), [requirements](docs/PRD.md), [interface system](DESIGN.md), and [architecture](docs/ARCHITECTURE.md)
+- [Verification](docs/VERIFICATION.md), [test plan](docs/TEST-PLAN.md), [roadmap](docs/ROADMAP.md), and [original brief](docs/PRD-original.md)
+- [MIT license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md)
+
+FocusRamp is a voluntary tool for adults. Its interventions can be left or disabled, and essential device functions remain available. Hosted and store services have their own changing free-tier limits; a permanent zero-cost deployment is not promised.

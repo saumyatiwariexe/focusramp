@@ -1,6 +1,6 @@
 # Data and privacy
 
-Local use has no analytics backend or application account. The website stores plans and timer/demo history in this browser's local storage. The extension uses separate Chrome local storage. Android uses separate app-private preferences. Optional Supabase account sync is prepared in source but is not connected. When configured, it uploads only after the user presses Sync now: shared exam settings and daily aggregate counts, separated by platform and device. The currently published Android APK has no sync capability.
+Local use has no analytics backend or required application account. The website stores plans and timer/demo history in this browser's local storage. The extension uses separate Chrome local storage. Android uses separate app-private preferences. The Supabase project is configured for optional account sync, but public sign-in acceptance remains pending. Sync uploads only after the user presses Sync now: shared exam settings and daily aggregate counts, separated by platform and device. The Android demo APK has no sync capability.
 
 Store only settings and aggregate activity needed for visible features. Never collect screen/page content, messages, keyboard input, or full destination URLs. Site choices are a fixed set of supported domains. User-entered exam names are private local settings.
 

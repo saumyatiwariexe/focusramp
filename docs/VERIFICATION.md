@@ -27,13 +27,18 @@ The user reported all effects disappearing after an app switch. A059 reproductio
 
 ## Remaining limits
 - No clinical, educational-outcome, usability-pilot or randomized-trial results.
-- No shared backend, cross-device sync or measured whole-device usage.
+- The Supabase project and account-isolated table are configured, but public Google sign-in and a live two-account sync test remain pending. There is no measured whole-device usage.
 - Extension browser tests do not establish coverage of every SPA, offline navigation, browser version, alarm timing or service-worker lifecycle combination.
-- Private hosting access is separate from application data storage and may require the owner's ChatGPT sign-in.
-- A successful deployment must be confirmed by the Sites service; the expected URL alone is not proof of publication.
+- The former ChatGPT Site is owner-only. The public deployment is on Vercel; its URL and files must be checked after each release.
 
 ## Landing and extension 0.2.0 update, 2026-12-03
 - The landing page is the root route, and the dashboard is `/app.html`. `scripts/landing-smoke.cjs` checked local assets, links, the dashboard route, one H1, desktop and 390px layouts, no horizontal overflow, and no page errors. Screenshots were inspected. `scripts/web-smoke.cjs` passed against the new dashboard route, including real ten-second demo timing and storage races. Browser requests were fulfilled from local files under an isolated test origin because this environment blocked loopback requests in Chromium.
 - Forty-five logic/worker tests passed. `scripts/extension-ui-smoke.cjs` passed the responsive options page, settings save, popup Effects off, content-script pill and grayscale switch with a mocked extension runtime. JavaScript syntax and the manifest JSON passed parsing checks. The package ZIP contains the popup, options and content script.
 - The full unpacked-extension browser smoke was attempted but could not start its service worker in the available Chrome automation environment. Chrome's extension page showed no loaded extension. This release therefore does **not** claim a live Chrome acceptance test for the new content script or new popup. The v0.1.1 pause flow had passed a live one-minute extension test before these changes. Manual Chrome acceptance remains required, especially on YouTube, Instagram and Reddit gestures and synthetic click handling.
-- The root has canonical and social metadata, a real social card, structured application data, `robots.txt`, and `sitemap.xml`. The Sites project remains owner-only; search engines cannot index a private page until the audience changes.
+- The Vercel root has canonical and social metadata, a real social card, structured application data, `robots.txt`, and `sitemap.xml`. Indexing depends on search engines and is not itself a verified outcome.
+
+## Android 0.6.0 direct-open demo update, 2026-12-03
+
+- The 0.6.0 APK was built, aligned, signature-verified, and installed as an update on the connected A059 phone. Its signing certificate matched the installed build, so app data was preserved. FocusRamp opened directly to **Your plan** without mandatory sign-up. The selected YouTube and Instagram apps, exam date, and allowance fields were visible. The accessibility service remained in Android's enabled-service list.
+- The downloadable APK is 62,659 bytes, SHA-256 `C188EE801481399D76159A94E8B0BF2C180A52DE6E011F66FCCA56FD35706592`. This check covers the demo entry screen and preserved settings. The one-minute pause, touch replay, grayscale return, and account flow were not re-tested on this exact 0.6.0 APK; prior intervention evidence above belongs to 0.5.1 and earlier builds.
+- The Chrome ZIP in the submission package is 33,965 bytes, SHA-256 `8FBC9801E152386D0468ED22A4B397D4E94BDB657C75AA69342074E1ECDB620E`. It remains an unpacked candidate without final live Chrome acceptance.
