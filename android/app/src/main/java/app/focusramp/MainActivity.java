@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
     SharedPreferences p;
     LinearLayout root;
     EditText exam, base, floor;
-    CheckBox adult, consent, ramp, islandToggle, touchToggle, grayscaleToggle;
+    CheckBox adult, consent, ramp, islandToggle, touchToggle, grayscaleToggle, aiToggle;
     final List<CheckBox> targets=new ArrayList<>();
     final List<String> targetPackages=new ArrayList<>();
     int page=0;
@@ -132,6 +132,13 @@ public class MainActivity extends Activity {
         gap(time,13);time.addView(new DashboardCharts.BudgetRail(this,p),new LinearLayout.LayoutParams(-1,dp(28)));
         gap(time,9);
         text(time,minutes>=guide?"Past guide · pauses are now 20 seconds":Math.max(0,guide-minutes)+" min until longer pauses",13,0xffd5e5d8,false);
+        if(p.getBoolean("aiIntensity",false)) {
+            int level=p.getInt("ai.level."+LocalDate.now(),0);
+            String reason=p.getString("ai.reason."+LocalDate.now(),"");
+            text(time,level>=1&&level<=3&&AiIntensity.validReason(reason)
+                    ? "Gemini chose level "+level+": "+reason
+                    : "Gemini intensity is on. After your guide, local effects run while Gemini is unavailable.",13,0xffd5e5d8,false);
+        }
         LinearLayout metrics=new LinearLayout(this);metrics.setPadding(0,dp(4),0,dp(4));
         LinearLayout.LayoutParams metricsLp=new LinearLayout.LayoutParams(-1,-2);metricsLp.bottomMargin=dp(16);root.addView(metrics,metricsLp);
         String day="metric."+LocalDate.now()+".";
@@ -240,6 +247,8 @@ public class MainActivity extends Activity {
         islandToggle=check(access,"Show a floating scroll counter",p.getBoolean("island",true));
         touchToggle=check(access,"Delay taps and swipes in selected apps",p.getBoolean("touchFriction",false));
         text(access,"After today's allowance, each tap or swipe gets a slightly different 250-400 ms delay. It rises to 450-600 ms after 2 more minutes and 650-800 ms after 5. The floating Effects off button disables touch and gray effects. Single-finger gestures only.",13,MUTED,false);
+        aiToggle=check(access,"Use Gemini to adapt effect strength",p.getBoolean("aiIntensity",false));
+        text(access,"Optional and online. After today's allowance, FocusRamp sends only today's selected-app minutes, scroll count, pause choices and allowance to Google Gemini up to three times a day. Google may use submitted data to improve its products on the free tier. No app names, screen content or touch paths are sent. Gemini can raise effects sooner; the local ramp works offline and Effects off always works.",13,MUTED,false);
         if(enabled()) button(access,"Save changes",true,v->{if(save()){page=0;render();}});
         else button(access,"Save and enable pauses",true,v->{if(save())startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));});
         if(LocalDate.now().toString().equals(p.getString("skipDay","")))
@@ -299,7 +308,8 @@ public class MainActivity extends Activity {
             if(!adult.isChecked()||!consent.isChecked()){p.edit().putBoolean("consent",false).apply();PauseService.dismissActive();Toast.makeText(this,"Confirm age and accessibility use first",Toast.LENGTH_LONG).show();return false;}
             Set<String> selected=new HashSet<>();for(int n=0;n<targets.size();n++)if(targets.get(n).isChecked())selected.add(targetPackages.get(n));
             if(selected.isEmpty()){Toast.makeText(this,"Choose at least one app to pause",Toast.LENGTH_LONG).show();return false;}
-            p.edit().putString("exam",exam.getText().toString().trim()).putInt("base",b).putInt("floor",f).putBoolean("ramp",ramp.isChecked()).putBoolean("adult",true).putBoolean("consent",true).putBoolean("island",islandToggle.isChecked()).putBoolean("touchFriction",touchToggle.isChecked()).putBoolean("grayscale",grayscaleToggle.isChecked()).putStringSet("targets",selected).apply();
+            String day=LocalDate.now().toString();
+            p.edit().putString("exam",exam.getText().toString().trim()).putInt("base",b).putInt("floor",f).putBoolean("ramp",ramp.isChecked()).putBoolean("adult",true).putBoolean("consent",true).putBoolean("island",islandToggle.isChecked()).putBoolean("touchFriction",touchToggle.isChecked()).putBoolean("grayscale",grayscaleToggle.isChecked()).putBoolean("aiIntensity",aiToggle.isChecked()).putStringSet("targets",selected).remove("ai.level."+day).remove("ai.reason."+day).apply();
             Toast.makeText(this,"Plan saved",Toast.LENGTH_SHORT).show();return true;
         }catch(Exception e){Toast.makeText(this,"Check the exam date and minute values",Toast.LENGTH_LONG).show();return false;}
     }

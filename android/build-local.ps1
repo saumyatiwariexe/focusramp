@@ -1,6 +1,8 @@
 param(
     [string]$Sdk = $env:ANDROID_HOME,
-    [string]$Jdk = $env:JAVA_HOME
+    [string]$Jdk = $env:JAVA_HOME,
+    [string]$AiEndpoint = $env:FOCUSRAMP_AI_ENDPOINT,
+    [switch]$AiLoopbackTest
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Sdk -or -not $Jdk) { throw 'Set ANDROID_HOME and JAVA_HOME, or pass -Sdk and -Jdk.' }
@@ -8,6 +10,14 @@ $project = $PSScriptRoot
 $output = Join-Path $project 'app/build/sdk-local'
 $cloudUrl = [string]$env:SUPABASE_URL
 $cloudKey = [string]$env:SUPABASE_PUBLISHABLE_KEY
+if (-not $AiEndpoint) { $AiEndpoint = 'https://focusramp.vercel.app/api/android-intensity' }
+if ($AiLoopbackTest) {
+    if ($AiEndpoint -cnotmatch '^http://127\.0\.0\.1:[1-9][0-9]{1,4}/api/android-intensity$') {
+        throw 'AiLoopbackTest requires a 127.0.0.1 HTTP endpoint for the local mock only.'
+    }
+} elseif ($AiEndpoint -cne 'https://focusramp.vercel.app/api/android-intensity') {
+    throw 'Release builds require the FocusRamp production HTTPS AI endpoint.'
+}
 if (($cloudUrl -ne '' -or $cloudKey -ne '') -and
     ($cloudUrl -cnotmatch '^https://[a-z0-9-]+\.supabase\.co$' -or $cloudKey -cnotmatch '^sb_publishable_[A-Za-z0-9_-]{10,}$')) {
     throw 'Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to valid public Supabase project values, or leave both blank.'
@@ -21,13 +31,15 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 New-Item -ItemType Directory -Force "$output/classes", "$output/dex", "$output/generated" | Out-Null
 $configDir = Join-Path $output 'generated/app/focusramp'
 New-Item -ItemType Directory -Force $configDir | Out-Null
-$buildConfig = "package app.focusramp;`npublic final class BuildConfig {`n  public static final String SUPABASE_URL = `"$cloudUrl`";`n  public static final String SUPABASE_PUBLISHABLE_KEY = `"$cloudKey`";`n}`n"
+$testMode = $AiLoopbackTest.IsPresent.ToString().ToLowerInvariant()
+$buildConfig = "package app.focusramp;`npublic final class BuildConfig {`n  public static final String SUPABASE_URL = `"$cloudUrl`";`n  public static final String SUPABASE_PUBLISHABLE_KEY = `"$cloudKey`";`n  public static final String AI_ENDPOINT = `"$AiEndpoint`";`n  public static final boolean AI_TEST_LOOPBACK = $testMode;`n}`n"
 [System.IO.File]::WriteAllText((Join-Path $configDir 'BuildConfig.java'), $buildConfig, [System.Text.UTF8Encoding]::new($false))
 Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
 [xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"
 $manifest.manifest.SetAttribute('package', 'app.focusramp')
-$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '7') | Out-Null
-$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.6.0') | Out-Null
+$manifest.manifest.SetAttribute('versionCode', 'http://schemas.android.com/apk/res/android', '8') | Out-Null
+$manifest.manifest.SetAttribute('versionName', 'http://schemas.android.com/apk/res/android', '0.6.1') | Out-Null
+if ($AiLoopbackTest) { $manifest.manifest.application.SetAttribute('usesCleartextTraffic', 'http://schemas.android.com/apk/res/android', 'true') | Out-Null }
 $sdkNode = $manifest.CreateElement('uses-sdk')
 $sdkNode.SetAttribute('minSdkVersion', 'http://schemas.android.com/apk/res/android', '26') | Out-Null
 $sdkNode.SetAttribute('targetSdkVersion', 'http://schemas.android.com/apk/res/android', '36') | Out-Null
@@ -44,6 +56,7 @@ Invoke-Checked "$buildTools/zipalign.exe" @('-f', '4', "$output/unsigned.apk", "
 if (-not (Test-Path "$output/debug.keystore")) {
     Invoke-Checked "$Jdk/bin/keytool.exe" @('-genkeypair', '-keystore', "$output/debug.keystore", '-storepass', 'android', '-keypass', 'android', '-alias', 'androiddebugkey', '-dname', 'CN=FocusRamp Development', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '3650')
 }
-Invoke-Checked "$Jdk/bin/java.exe" @('-jar', "$buildTools/lib/apksigner.jar", 'sign', '--ks', "$output/debug.keystore", '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out', "$output/focusramp-experimental.apk", "$output/aligned.apk")
-Invoke-Checked "$Jdk/bin/java.exe" @('-jar', "$buildTools/lib/apksigner.jar", 'verify', "$output/focusramp-experimental.apk")
-Write-Output "Built and signature-verified: $output/focusramp-experimental.apk"
+$apkName = if ($AiLoopbackTest) { 'focusramp-ai-test.apk' } else { 'focusramp-experimental.apk' }
+Invoke-Checked "$Jdk/bin/java.exe" @('-jar', "$buildTools/lib/apksigner.jar", 'sign', '--ks', "$output/debug.keystore", '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out', "$output/$apkName", "$output/aligned.apk")
+Invoke-Checked "$Jdk/bin/java.exe" @('-jar', "$buildTools/lib/apksigner.jar", 'verify', "$output/$apkName")
+Write-Output "Built and signature-verified: $output/$apkName"

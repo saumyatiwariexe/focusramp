@@ -1,4 +1,5 @@
 import app.focusramp.InterventionRamp;
+import app.focusramp.AiIntensity;
 
 public class InterventionRampTest {
     static void equal(long expected, long actual) {
@@ -29,6 +30,14 @@ public class InterventionRampTest {
             equal(mild,InterventionRamp.delayMs(0,gesture));
         }
         check(InterventionRamp.delayMs(0,0)!=InterventionRamp.delayMs(0,1));
+        for (long gesture=0;gesture<500;gesture++) {
+            equal(InterventionRamp.delayMs(300_000,gesture),
+                    InterventionRamp.delayMsForStage(AiIntensity.effectiveStage(0,true,3),gesture));
+            equal(InterventionRamp.delayMs(0,gesture),
+                    InterventionRamp.delayMsForStage(AiIntensity.effectiveStage(0,false,3),gesture));
+        }
+        check(InterventionRamp.delayRangeForStage(3).equals(
+                InterventionRamp.delayRangeForStage(AiIntensity.effectiveStage(0,true,3))));
         System.out.println("Intervention thresholds and 500 bounded gesture delays passed");
     }
 }

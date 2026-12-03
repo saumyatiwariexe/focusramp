@@ -2,7 +2,7 @@
 
 ## Public landing page
 
-The landing page is a Persuade surface. It uses Manrope, dark forest green, a warm white canvas, and pale lime only for the exam-ramp and closing calls to action. The first viewport pairs the product promise with a framed capture of the real dashboard using clearly labeled example activity. An illustrated allowance chart explains the exam ramp without presenting it as measured screen time. Three tool rows distinguish the web planner, unpacked Chrome extension, and experimental Android APK. The page keeps the primary action, **Open dashboard**, available without an account; mobile stacks the hero and tool rows while preserving the same reading order. SEO metadata, social-card imagery, honest measurement notes, and third-party logo notices belong to this public surface.
+The landing page is a Persuade surface. It uses Manrope, dark forest green, a warm white canvas, and pale lime only for the exam-ramp and closing calls to action. The first viewport pairs the product promise with a framed capture of the real dashboard using clearly labeled example activity. An illustrated allowance chart explains the exam ramp without presenting it as measured screen time. Three tool rows distinguish the web planner, unpacked Chrome extension, and Android demo. The header navigation stays light; the hero and tool row provide the dashboard actions without an account. Mobile stacks the hero and tool rows while preserving the same reading order. SEO metadata, social-card imagery, honest measurement notes, and third-party logo notices belong to this public surface.
 
 ## Direction
 

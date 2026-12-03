@@ -16,7 +16,13 @@ import android.widget.*;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.lang.ref.WeakReference;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import org.json.JSONObject;
 
 public class PauseService extends AccessibilityService {
     private static WeakReference<PauseService> active = new WeakReference<>(null);
@@ -37,6 +43,7 @@ public class PauseService extends AccessibilityService {
     private long touchStarted;
     private boolean replaying;
     private boolean ownerVisible;
+    private boolean serviceReady;
     private long lastScrollAt;
     private String shownPackage = "";
     private String foregroundPackage = "";
@@ -52,12 +59,13 @@ public class PauseService extends AccessibilityService {
     } }
     static void ownerHidden() { PauseService s=active.get(); if(s!=null) s.ownerVisible=false; }
     @Override protected void onServiceConnected() {
-        active = new WeakReference<>(this); wm = (WindowManager)getSystemService(WINDOW_SERVICE);
+        serviceReady=true; active = new WeakReference<>(this); wm = (WindowManager)getSystemService(WINDOW_SERVICE);
         GrayscaleMode.restore(this); // Recover the user's original colors after a service restart.
         if(Build.VERSION.SDK_INT >= 33) registerReceiver(screen, new IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        serviceReady=true;
         if(event.getPackageName() == null) return;
         String name = event.getPackageName().toString();
         if(event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
@@ -110,10 +118,71 @@ public class PauseService extends AccessibilityService {
     }
     int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     long overageMs() { return todayUsedNow() - Plan.budget(Plan.prefs(this))*60_000L; }
+    int effectStage(long overage) {
+        SharedPreferences p=Plan.prefs(this);
+        return AiIntensity.effectiveStage(overage,p.getBoolean("aiIntensity",false),
+                p.getInt("ai.level."+LocalDate.now(),0));
+    }
+    void maybeRequestAiIntensity(SharedPreferences p,long overage) {
+        int baseline=InterventionRamp.stage(overage);
+        if(baseline<1 || !p.getBoolean("aiIntensity",false)
+                || (!p.getBoolean("touchFriction",false) && !p.getBoolean("grayscale",false))) return;
+        String day=LocalDate.now().toString(),requested="ai.requested."+day;
+        String metric="metric."+day+".";
+        AiIntensity.Snapshot values=AiIntensity.snapshot(todayUsedNow(),Plan.budget(p),
+                p.getInt("scroll."+day,0),p.getInt(metric+"attempted",0),
+                p.getInt(metric+"continued",0),p.getInt(metric+"abandoned",0));
+        if(!AiIntensity.shouldRequest(baseline,p.getInt(requested,0),values.overageMinutes)) return;
+        p.edit().putInt(requested,baseline).apply(); // At most one request at each of three local stages.
+        new Thread(()->{
+            try {
+                JSONObject body=new JSONObject();
+                body.put("schema",1);body.put("consent",true);body.put("adultConfirmed",true);
+                body.put("day",day);body.put("selectedMinutes",values.selectedMinutes);
+                body.put("budgetMinutes",values.budgetMinutes);body.put("overageMinutes",values.overageMinutes);
+                body.put("scrolls",values.scrolls);body.put("pauses",values.pauses);
+                body.put("continued",values.continued);body.put("left",values.left);
+                String endpoint=BuildConfig.AI_ENDPOINT;
+                if(!endpoint.equals("https://focusramp.vercel.app/api/android-intensity")
+                        && !(BuildConfig.AI_TEST_LOOPBACK
+                        && endpoint.matches("http://127\\.0\\.0\\.1:[1-9][0-9]{1,4}/api/android-intensity"))) return;
+                HttpURLConnection connection=(HttpURLConnection)new URL(endpoint).openConnection();
+                connection.setRequestMethod("POST");connection.setConnectTimeout(5000);connection.setReadTimeout(8000);
+                connection.setRequestProperty("Content-Type","application/json");connection.setDoOutput(true);
+                try { try(java.io.OutputStream stream=connection.getOutputStream()) {
+                        stream.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+                    if(connection.getResponseCode()!=200) return;
+                    ByteArrayOutputStream output=new ByteArrayOutputStream();
+                    try(InputStream input=connection.getInputStream()) {
+                        byte[] chunk=new byte[512];int read;
+                        while((read=input.read(chunk))!=-1) { if(output.size()+read>2048) return; output.write(chunk,0,read); }
+                    }
+                    JSONObject response=new JSONObject(output.toString("UTF-8"));
+                    int level=response.optInt("level",0);String reason=response.optString("reason","");
+                    if(level<1||level>3||!AiIntensity.validReason(reason)) return;
+                    handler.post(()->{
+                        SharedPreferences current=Plan.prefs(this);
+                        if(!serviceReady || !day.equals(LocalDate.now().toString()) || !current.getBoolean("aiIntensity",false)
+                                || !current.getBoolean("adult",false) || !current.getBoolean("consent",false)) return;
+                        int previous=current.getInt("ai.level."+day,0);
+                        if(level>=previous) current.edit().putInt("ai.level."+day,level)
+                                .putString("ai.reason."+day,reason).apply();
+                        if(effectsAllowed()) refreshEffects();
+                    });
+                } finally { connection.disconnect(); }
+            } catch(Exception ignored) { /* Offline or unavailable: the local ramp continues. */ }
+        },"FocusRamp Gemini intensity").start();
+    }
     void scheduleNextRampStage(String name) {
         rampHandler.removeCallbacksAndMessages(null);
         long elapsed=overageMs(),next=InterventionRamp.nextStageAt(elapsed);
         if(elapsed<0) return; // The daily-allowance timer will turn effects on at the threshold.
+        SharedPreferences p=Plan.prefs(this);
+        if(p.getBoolean("aiIntensity",false)
+                && (p.getBoolean("touchFriction",false) || p.getBoolean("grayscale",false))) {
+            next=Math.min(next,AiIntensity.firstRequestAt(elapsed,
+                    p.getInt("ai.requested."+LocalDate.now(),0)));
+        }
         if(next==Long.MAX_VALUE) return;
         rampHandler.postDelayed(()->{
             if(name.equals(foregroundPackage) && effectsAllowed()) refreshEffects();
@@ -137,7 +206,7 @@ public class PauseService extends AccessibilityService {
     void showIsland() {
         SharedPreferences p=Plan.prefs(this);
         if(overlay != null || touchView != null || wm == null) return;
-        boolean effects=effectsAllowed() && InterventionRamp.stage(overageMs())>=1
+        boolean effects=effectsAllowed() && effectStage(overageMs())>=1
                 && (p.getBoolean("touchFriction",false) || p.getBoolean("grayscale",false));
         if(!p.getBoolean("island",true) && !effects) return;
         if(islandView!=null && islandEffects==effects) return;
@@ -183,7 +252,7 @@ public class PauseService extends AccessibilityService {
                 && Plan.target(p,foregroundPackage);
     }
     boolean effectsAllowed() {
-        return selectedActive() && overlay==null
+        return serviceReady && selectedActive() && overlay==null
                 && SystemClock.elapsedRealtime()<allowed.getOrDefault(foregroundPackage,0L);
     }
     void refreshEffects() {
@@ -193,9 +262,10 @@ public class PauseService extends AccessibilityService {
         }
         SharedPreferences p=Plan.prefs(this);
         long overage=overageMs();
-        int stage=InterventionRamp.stage(overage);
+        maybeRequestAiIntensity(p,overage);
+        int stage=effectStage(overage);
         if(stage>=1 && p.getBoolean("grayscale",false)) {
-            showGrayWash(InterventionRamp.washAlpha(overage));
+            showGrayWash(InterventionRamp.washAlphaForStage(stage));
             if(stage>=3) GrayscaleMode.apply(this); else GrayscaleMode.restore(this);
         } else { hideGrayWash(); GrayscaleMode.restore(this); }
         if(stage>=1 && p.getBoolean("touchFriction",false)) {
@@ -223,7 +293,7 @@ public class PauseService extends AccessibilityService {
     void showTouchGate() {
         if(touchView!=null || replaying || wm==null || !effectsAllowed()
                 || !Plan.prefs(this).getBoolean("touchFriction",false)
-                || InterventionRamp.stage(overageMs())==0) return;
+                || effectStage(overageMs())==0) return;
         hideIsland();
         FrameLayout frame=new FrameLayout(this);
         View capture=new View(this); frame.addView(capture,new FrameLayout.LayoutParams(-1,-1));
@@ -249,7 +319,7 @@ public class PauseService extends AccessibilityService {
     void updateTouchLabel() {
         if(touchLabel!=null) {
             int count=Plan.prefs(this).getInt("scroll."+LocalDate.now(),0);
-            touchLabel.setText(count+" scrolls  ·  +"+InterventionRamp.delayRange(overageMs()));
+            touchLabel.setText(count+" scrolls  ·  +"+InterventionRamp.delayRangeForStage(effectStage(overageMs())));
         }
     }
     boolean captureTouch(MotionEvent event) {
@@ -275,7 +345,7 @@ public class PauseService extends AccessibilityService {
     }
     void replayTouch(Path path,long duration) {
         hideTouchGate(); replaying=true;
-        int delay=InterventionRamp.delayMs(overageMs(),++gestureNumber);
+        int delay=InterventionRamp.delayMsForStage(effectStage(overageMs()),++gestureNumber);
         touchHandler.postDelayed(()->{
             if(!effectsAllowed() || !Plan.prefs(this).getBoolean("touchFriction",false)) { replaying=false; refreshEffects(); return; }
             GestureDescription gesture=new GestureDescription.Builder()
@@ -410,6 +480,6 @@ public class PauseService extends AccessibilityService {
         }, Math.max(1, expiry - SystemClock.elapsedRealtime()));
     }
     void dismiss() { handler.removeCallbacksAndMessages(null); if(overlay != null && wm != null) { try { wm.removeView(overlay); } catch(RuntimeException ignored) {} } overlay = null; shownPackage = ""; }
-    @Override public void onInterrupt() { stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); }
-    @Override public void onDestroy() { stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); active.clear(); try { unregisterReceiver(screen); } catch(IllegalArgumentException ignored) {} super.onDestroy(); }
+    @Override public void onInterrupt() { serviceReady=false; stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); }
+    @Override public void onDestroy() { serviceReady=false; stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); active.clear(); try { unregisterReceiver(screen); } catch(IllegalArgumentException ignored) {} super.onDestroy(); }
 }

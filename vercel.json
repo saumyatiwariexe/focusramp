@@ -3,6 +3,9 @@
   "framework": null,
   "buildCommand": "node scripts/build-vercel.mjs",
   "outputDirectory": "build",
+  "functions": {
+    "api/android-intensity.js": { "maxDuration": 20 }
+  },
   "headers": [
     {
       "source": "/(.*)",

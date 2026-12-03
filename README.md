@@ -1,37 +1,41 @@
 # FocusRamp
 
-FocusRamp helps adults make distracting app and site visits deliberate while preparing for an exam. Set your own allowance, see how it changes toward exam day, and use a study timer. The current web dashboard opens without an account.
+FocusRamp helps adults make distracting app and site visits deliberate while preparing for an exam. Choose a daily allowance, see how it changes toward exam day, and track study sessions. The web dashboard opens without an account.
 
-**Submit and try:** [Public landing page](https://focusramp.vercel.app/) | [Open the dashboard](https://focusramp.vercel.app/app.html) | [GitHub release: Android APK and Chrome ZIP](https://github.com/saumyatiwariexe/focusramp/releases/tag/submission-v0.6.0)
+**Try FocusRamp:** [Live site](https://focusramp.vercel.app/) · [Web dashboard](https://focusramp.vercel.app/app.html) · [Android APK and Chrome extension release](https://github.com/saumyatiwariexe/focusramp/releases/tag/submission-v0.6.1)
 
-## What to show in 90 seconds
+## What it does
 
-1. In the [web dashboard](https://focusramp.vercel.app/app.html), choose an exam date and preview the daily allowance ramp.
-2. Start a focus timer; the completed-session chart and history show recorded study time, not verified attention.
-3. Try the labeled pause simulation and choose to leave or continue. Its events are separate from study progress.
-4. On Android, show selected app icons, today's activity, and the optional pause intervention. The Android build is an experimental sideload that needs Accessibility permission.
+| Platform | Experience |
+| --- | --- |
+| Web | Exam plan, allowance ramp, focus timer, activity charts, local export and deletion, and a clearly labeled pause simulation |
+| Chrome extension | Supported-site pause gates, deliberate continue/leave, temporary allowances, optional page effects, and local event counts |
+| Android | Selected-app pauses, installed-app icons, system-reported usage with permission, scroll-event count, touch delay, grayscale on supported test devices, and an optional adaptive intensity control |
 
-See the [demo script](docs/DEMO.md), [verification record](docs/VERIFICATION.md), and [privacy and measurement limits](docs/PRIVACY.md).
+The platforms keep separate local data. Web timer minutes measure elapsed sessions, not attention. Android scroll events are not verified Reel or Short counts. Browser and Android permissions must be granted by the user. The extension is installed unpacked; the Android APK is sideloaded. See the [release notes](docs/releases/v0.6.1-demo.md) for installation, tested behavior, and limits.
 
-## Platforms
+## AI and adaptive intensity
 
-| Platform | Available behavior | Boundary |
-| --- | --- | --- |
-| Web | Exam plan, allowance ramp, focus timer, charts, export and deletion, pause simulation | Cannot intercept other apps or browser tabs; a timer does not verify attention |
-| Chrome extension | Supported-domain pause gates, deliberate continue/leave, temporary allowance, optional page effects and local event counts | Unpacked installation; website behavior and alarm timing vary; granted minutes are not measured browsing time |
-| Android | Selected-app pause, installed-app icons, scroll-event count, guided-time charts, optional Android Usage Access and interventions | Experimental APK; permissions require user grants; scroll events are not Reel counts |
+On Android, the user sets an allowance for selected apps. Once that allowance is exceeded, an optional Gemini-powered control uses a bounded summary of usage and intervention events to choose an intensity level. The level adjusts the gradual intervention ramp; the user can turn the control or interventions off. The Gemini key stays on the server. If the AI request is unavailable, Android uses its local ramp. No screen content, messages, URLs, or touch paths are sent to Gemini.
 
-Each platform has its own local data. The public web app does not require sign-up. Supabase account sync is optional and manually triggered; the database is configured, but public Google sign-in and two-account acceptance testing are pending. The distributed Android build has no cloud sync. No study has established an effect on grades or well-being.
+The [AI architecture and decision limits](docs/GEMINI-INTENSITY.md), [privacy notes](docs/PRIVACY.md), and [verification record](docs/VERIFICATION.md) explain exactly what the app sends and what has been tested. A separate [Gemini study suggestions branch](https://github.com/saumyatiwariexe/focusramp/tree/feature/account-login-gemini-insights) is source for a different feature; it is not part of this release.
 
-## Gemini prototype
+The 0.6.1 AI path has passed mocked validation and fallback checks. A live Gemini response and the full 0.6.1 phone intervention flow still require acceptance testing.
 
-A separate, unmerged [Gemini insights prototype](https://github.com/saumyatiwariexe/focusramp/tree/feature/account-login-gemini-insights) explores optional study suggestions from a user-approved seven-day aggregate snapshot. It does not continuously watch the device or change intervention settings. Gemini is not active in the submitted web, extension, or Android builds; the prototype still needs provider setup and real-account testing.
+## Show it in 90 seconds
+
+1. Open the [dashboard](https://focusramp.vercel.app/app.html), choose an exam date, and preview the daily allowance.
+2. Start a focus timer and show the activity chart. Run the labeled pause simulation and choose to leave or continue.
+3. On Android, select apps, show today's usage and scroll events, and demonstrate the voluntary pause and gradual interventions with the required permissions enabled.
+4. Show the Chrome extension's supported-site gate and its continue/leave choices.
+
+Use the [demo script](docs/DEMO.md) and [verification record](docs/VERIFICATION.md) to distinguish live behavior from a simulated flow.
 
 ## Run from source
 
 Install Node.js 22+ and run `node scripts/serve.mjs`, then open `http://127.0.0.1:4173`. The static frontend is in `dist/`. Vercel builds it with `node scripts/build-vercel.mjs`; see [deployment instructions](docs/VERCEL.md).
 
-For the Chrome extension, follow [unpacked installation](extension/README.md). For Android, follow [setup and permissions](android/README.md) and read the [demo release notes](docs/releases/v0.6.0-demo.md). The previous Android 0.5.1 GitHub prerelease remains a historical verified artifact; the current downloadable 0.6.0 demo build is separately labeled experimental.
+For Chrome, follow [unpacked installation](extension/README.md). For Android, follow [setup and permissions](android/README.md) and read the [0.6.1 release notes](docs/releases/v0.6.1-demo.md).
 
 ## Project records
 
@@ -39,4 +43,4 @@ For the Chrome extension, follow [unpacked installation](extension/README.md). F
 - [Verification](docs/VERIFICATION.md), [test plan](docs/TEST-PLAN.md), [roadmap](docs/ROADMAP.md), and [original brief](docs/PRD-original.md)
 - [MIT license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md)
 
-FocusRamp is a voluntary tool for adults. Its interventions can be left or disabled, and essential device functions remain available. Hosted and store services have their own changing free-tier limits; a permanent zero-cost deployment is not promised.
+FocusRamp is a voluntary tool for adults. Interventions can be left or disabled, and essential device functions remain available. An effect on grades or well-being has not been established. Hosted and AI services have changing free-tier limits; a permanent zero-cost deployment is not promised.

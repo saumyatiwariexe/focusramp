@@ -7,4 +7,4 @@
 5. Validation: 5-8 adult student usability interviews as a suggested recruitment target (not completed research), fix observed confusion, then plan a feasibility pilot.
 6. Selection package: choose an actual event, map its rubric to working evidence, record demo, document limitations and milestones.
 
-The Supabase Free project and RLS table are configured. Next gates are enabling public Google sign-in, live two-account isolation checks, and device testing of 0.6.0 interventions. The direct-open 0.6.0 demo APK has been installed and its visible plan checked on A059, but this is not full device acceptance. Research-grade monitoring, groups, efficacy trial, and store releases remain deferred.
+The Supabase Free project and RLS table are configured. Next gates are enabling public Google sign-in, live two-account isolation checks, and broader device testing of the 0.6.1 interventions and Gemini decision path. The 0.6.1 APK has passed build and signature checks; the [verification record](VERIFICATION.md) separates those checks from phone behavior. Research-grade monitoring, groups, efficacy trial, and store releases remain deferred.
