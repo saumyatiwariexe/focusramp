@@ -17,7 +17,7 @@ try {
 rmSync(output, {recursive: true, force: true});
 mkdirSync(output, {recursive: true});
 cpSync(source, output, {recursive: true});
-for (const file of ['index.html', 'robots.txt', 'sitemap.xml']) {
+for (const file of ['index.html', 'privacy.html', 'robots.txt', 'sitemap.xml']) {
   const path = resolve(output, file);
   const original = readFileSync(path, 'utf8');
   if (!original.includes(placeholder)) throw new Error(`${file} is missing the site origin placeholder.`);

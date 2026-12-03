@@ -14,6 +14,7 @@ import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.*;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 
@@ -22,13 +23,16 @@ public class PauseService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Handler usageHandler = new Handler(Looper.getMainLooper());
     private final Handler touchHandler = new Handler(Looper.getMainLooper());
+    private final Handler rampHandler = new Handler(Looper.getMainLooper());
     private final HashMap<String,Long> allowed = new HashMap<>();
     private WindowManager wm;
     private View overlay;
     private TextView island;
     private View islandView;
+    private boolean islandEffects;
     private View touchView;
     private TextView touchLabel;
+    private View grayWashView;
     private Path touchPath;
     private long touchStarted;
     private boolean replaying;
@@ -38,12 +42,13 @@ public class PauseService extends AccessibilityService {
     private String foregroundPackage = "";
     private String usagePackage = "";
     private long usageStarted;
+    private long gestureNumber;
     private long suppressUntil;
     private long lastSelectedActivityAt;
-    private final BroadcastReceiver screen = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { stopUsage(); foregroundPackage = ""; touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); GrayscaleMode.restore(PauseService.this); } };
+    private final BroadcastReceiver screen = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { stopUsage(); rampHandler.removeCallbacksAndMessages(null); foregroundPackage = ""; touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(PauseService.this); } };
     static void dismissActive() { PauseService s = active.get(); if(s != null) {
-        s.ownerVisible=true; s.stopUsage(); s.foregroundPackage="";
-        s.dismiss(); s.hideIsland(); s.hideTouchGate(); GrayscaleMode.restore(s);
+        s.ownerVisible=true; s.stopUsage(); s.rampHandler.removeCallbacksAndMessages(null); s.foregroundPackage="";
+        s.dismiss(); s.hideIsland(); s.hideTouchGate(); s.hideGrayWash(); GrayscaleMode.restore(s);
     } }
     static void ownerHidden() { PauseService s=active.get(); if(s!=null) s.ownerVisible=false; }
     @Override protected void onServiceConnected() {
@@ -82,8 +87,8 @@ public class PauseService extends AccessibilityService {
             // Our accessibility overlays also emit window events. Only the real activity ends the session.
             if(event.getClassName()!=null && MainActivity.class.getName().contentEquals(event.getClassName())) {
                 ownerVisible=true;
-                stopUsage(); foregroundPackage="";
-                hideTouchGate(); GrayscaleMode.restore(this);
+                stopUsage(); rampHandler.removeCallbacksAndMessages(null); foregroundPackage="";
+                hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this);
             }
             return;
         }
@@ -91,20 +96,29 @@ public class PauseService extends AccessibilityService {
     }
     void handleForeground(String name) {
         if(ownerVisible && Plan.target(Plan.prefs(this),name)) return;
-        if(!name.equals(foregroundPackage)) stopUsage();
+        if(!name.equals(foregroundPackage)) { stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; }
         foregroundPackage = name;
         SharedPreferences p = Plan.prefs(this);
-        if(!p.getBoolean("consent", false) || !p.getBoolean("adult", false) || LocalDate.now().toString().equals(p.getString("skipDay", ""))) { dismiss(); hideIsland(); hideTouchGate(); GrayscaleMode.restore(this); return; }
-        if(!Plan.target(p, name)) { dismiss(); hideIsland(); hideTouchGate(); GrayscaleMode.restore(this); return; }
-        if(p.getBoolean("grayscale", false)) GrayscaleMode.apply(this); else GrayscaleMode.restore(this);
+        if(!p.getBoolean("consent", false) || !p.getBoolean("adult", false) || LocalDate.now().toString().equals(p.getString("skipDay", ""))) { rampHandler.removeCallbacksAndMessages(null); dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); return; }
+        if(!Plan.target(p, name)) { rampHandler.removeCallbacksAndMessages(null); dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); return; }
+        if(overlay != null && name.equals(shownPackage)) return;
         showIsland();
         if(SystemClock.elapsedRealtime() < suppressUntil) return;
         long expiry = allowed.getOrDefault(name, 0L);
-        if(SystemClock.elapsedRealtime() < expiry) { startUsage(name); scheduleExpiry(name, expiry); showTouchGate(); return; }
-        if(overlay != null && name.equals(shownPackage)) return;
+        if(SystemClock.elapsedRealtime() < expiry) { startUsage(name); scheduleExpiry(name, expiry); refreshEffects(); return; }
         dismiss(); showPause(name);
     }
     int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    long overageMs() { return todayUsedNow() - Plan.budget(Plan.prefs(this))*60_000L; }
+    void scheduleNextRampStage(String name) {
+        rampHandler.removeCallbacksAndMessages(null);
+        long elapsed=overageMs(),next=InterventionRamp.nextStageAt(elapsed);
+        if(elapsed<0) return; // The daily-allowance timer will turn effects on at the threshold.
+        if(next==Long.MAX_VALUE) return;
+        rampHandler.postDelayed(()->{
+            if(name.equals(foregroundPackage) && effectsAllowed()) refreshEffects();
+        },Math.max(1,next-elapsed));
+    }
     void countScroll(String name, AccessibilityEvent event) {
         SharedPreferences p = Plan.prefs(this);
         if(overlay != null || !name.equals(foregroundPackage) || !p.getBoolean("consent", false)
@@ -121,26 +135,46 @@ public class PauseService extends AccessibilityService {
         updateTouchLabel();
     }
     void showIsland() {
-        if(islandView != null || overlay != null || touchView != null || wm == null || !Plan.prefs(this).getBoolean("island", true)) return;
+        SharedPreferences p=Plan.prefs(this);
+        if(overlay != null || touchView != null || wm == null) return;
+        boolean effects=effectsAllowed() && InterventionRamp.stage(overageMs())>=1
+                && (p.getBoolean("touchFriction",false) || p.getBoolean("grayscale",false));
+        if(!p.getBoolean("island",true) && !effects) return;
+        if(islandView!=null && islandEffects==effects) return;
+        hideIsland();
+        LinearLayout pill=new LinearLayout(this); pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(16),dp(3),dp(3),dp(3)); pill.setBackground(shape(0xff262626));
         TextView v = new TextView(this); v.setTextSize(13); v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        v.setTextColor(Color.WHITE); v.setGravity(Gravity.CENTER); v.setPadding(dp(18),dp(10),dp(18),dp(10));
-        v.setBackground(shape(0xff262626)); island=v;
+        v.setTextColor(Color.WHITE); v.setGravity(Gravity.CENTER); pill.addView(v); island=v;
+        if(effects) {
+            Button off=new Button(this); off.setText("Effects off"); off.setAllCaps(false); off.setTextSize(12);
+            off.setTextColor(0xff172a21); off.setBackground(shape(0xffd8f6df));
+            off.setContentDescription("Turn off touch delay and gray wash");
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(88),dp(48)); lp.leftMargin=dp(10); pill.addView(off,lp);
+            off.setOnClickListener(view->disableEffects());
+        }
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(-2,-2,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                effects?WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE:
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT);
         params.gravity=Gravity.TOP | Gravity.CENTER_HORIZONTAL; params.y=dp(10);
-        try { wm.addView(v,params); islandView=v; updateIsland(); } catch(RuntimeException e) { island=null; islandView=null; }
+        try { wm.addView(pill,params); islandView=pill; islandEffects=effects; updateIsland(); }
+        catch(RuntimeException e) { island=null; islandView=null; islandEffects=false; }
     }
     void updateIsland() {
         if(island!=null) {
-            int count=Plan.prefs(this).getInt("scroll." + LocalDate.now(),0);
-            island.setText(count + (count==1 ? " scroll" : " scrolls"));
+            SharedPreferences p=Plan.prefs(this);
+            if(islandEffects && !p.getBoolean("island",true)) island.setText("Effects on");
+            else {
+                int count=p.getInt("scroll." + LocalDate.now(),0);
+                island.setText(count + (count==1 ? " scroll" : " scrolls"));
+            }
         }
     }
     void hideIsland() {
         if(islandView!=null && wm!=null) { try { wm.removeView(islandView); } catch(RuntimeException ignored) {} }
-        islandView=null; island=null;
+        islandView=null; island=null; islandEffects=false;
     }
     boolean selectedActive() {
         SharedPreferences p=Plan.prefs(this);
@@ -153,15 +187,43 @@ public class PauseService extends AccessibilityService {
                 && SystemClock.elapsedRealtime()<allowed.getOrDefault(foregroundPackage,0L);
     }
     void refreshEffects() {
-        if(selectedActive() && Plan.prefs(this).getBoolean("grayscale",false)) GrayscaleMode.apply(this);
-        else GrayscaleMode.restore(this);
-        if(!effectsAllowed()) { hideTouchGate(); return; }
-        if(Plan.prefs(this).getBoolean("touchFriction",false)) showTouchGate();
-        else hideTouchGate();
+        if(!effectsAllowed()) {
+            hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this);
+            return;
+        }
+        SharedPreferences p=Plan.prefs(this);
+        long overage=overageMs();
+        int stage=InterventionRamp.stage(overage);
+        if(stage>=1 && p.getBoolean("grayscale",false)) {
+            showGrayWash(InterventionRamp.washAlpha(overage));
+            if(stage>=3) GrayscaleMode.apply(this); else GrayscaleMode.restore(this);
+        } else { hideGrayWash(); GrayscaleMode.restore(this); }
+        if(stage>=1 && p.getBoolean("touchFriction",false)) {
+            showTouchGate(); updateTouchLabel();
+        } else { hideTouchGate(); showIsland(); }
+        scheduleNextRampStage(foregroundPackage);
+    }
+    void showGrayWash(int alpha) {
+        if(wm==null) return;
+        if(grayWashView==null) {
+            View wash=new View(this);
+            WindowManager.LayoutParams params=new WindowManager.LayoutParams(-1,-1,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSLUCENT);
+            try { wm.addView(wash,params); grayWashView=wash; }
+            catch(RuntimeException ignored) { return; }
+        }
+        grayWashView.setBackgroundColor(Color.argb(alpha,48,48,48));
+    }
+    void hideGrayWash() {
+        if(grayWashView!=null && wm!=null) try { wm.removeView(grayWashView); } catch(RuntimeException ignored) {}
+        grayWashView=null;
     }
     void showTouchGate() {
         if(touchView!=null || replaying || wm==null || !effectsAllowed()
-                || !Plan.prefs(this).getBoolean("touchFriction",false)) return;
+                || !Plan.prefs(this).getBoolean("touchFriction",false)
+                || InterventionRamp.stage(overageMs())==0) return;
         hideIsland();
         FrameLayout frame=new FrameLayout(this);
         View capture=new View(this); frame.addView(capture,new FrameLayout.LayoutParams(-1,-1));
@@ -170,12 +232,12 @@ public class PauseService extends AccessibilityService {
         pill.setPadding(dp(12),dp(3),dp(3),dp(3)); pill.setBackground(shape(0xff172a21));
         TextView label=new TextView(this); label.setTextColor(Color.WHITE); label.setTextSize(13);
         pill.addView(label); touchLabel=label; updateTouchLabel();
-        Button off=new Button(this); off.setText("Off"); off.setAllCaps(false); off.setTextSize(13);
+        Button off=new Button(this); off.setText("Effects off"); off.setAllCaps(false); off.setTextSize(13);
         off.setTextColor(0xff172a21); off.setBackground(shape(0xffd8f6df));
-        off.setMinWidth(dp(52)); off.setMinHeight(dp(48));
-        LinearLayout.LayoutParams offLp=new LinearLayout.LayoutParams(dp(58),dp(48)); offLp.leftMargin=dp(10); pill.addView(off,offLp);
-        off.setContentDescription("Turn off touch delay");
-        off.setOnClickListener(v->{ Plan.prefs(this).edit().putBoolean("touchFriction",false).apply(); hideTouchGate(); showIsland(); });
+        off.setMinWidth(dp(84)); off.setMinHeight(dp(48));
+        LinearLayout.LayoutParams offLp=new LinearLayout.LayoutParams(dp(90),dp(48)); offLp.leftMargin=dp(10); pill.addView(off,offLp);
+        off.setContentDescription("Turn off touch delay and gray wash");
+        off.setOnClickListener(v->disableEffects());
         FrameLayout.LayoutParams pillLp=new FrameLayout.LayoutParams(-2,dp(54),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         pillLp.topMargin=dp(8); frame.addView(pill,pillLp);
         WindowManager.LayoutParams params=new WindowManager.LayoutParams(-1,-1,
@@ -187,7 +249,7 @@ public class PauseService extends AccessibilityService {
     void updateTouchLabel() {
         if(touchLabel!=null) {
             int count=Plan.prefs(this).getInt("scroll."+LocalDate.now(),0);
-            touchLabel.setText(count+" scrolls  ·  +350 ms");
+            touchLabel.setText(count+" scrolls  ·  +"+InterventionRamp.delayRange(overageMs()));
         }
     }
     boolean captureTouch(MotionEvent event) {
@@ -213,6 +275,7 @@ public class PauseService extends AccessibilityService {
     }
     void replayTouch(Path path,long duration) {
         hideTouchGate(); replaying=true;
+        int delay=InterventionRamp.delayMs(overageMs(),++gestureNumber);
         touchHandler.postDelayed(()->{
             if(!effectsAllowed() || !Plan.prefs(this).getBoolean("touchFriction",false)) { replaying=false; refreshEffects(); return; }
             GestureDescription gesture=new GestureDescription.Builder()
@@ -222,12 +285,17 @@ public class PauseService extends AccessibilityService {
                 @Override public void onCancelled(GestureDescription g) { replaying=false; disableTouchGate(); }
             },touchHandler);
             if(!sent) { replaying=false; disableTouchGate(); }
-        },350);
+        },delay);
     }
     void disableTouchGate() {
         Log.w("FocusRampTouch","Gesture unsupported; touch delay disabled");
         Plan.prefs(this).edit().putBoolean("touchFriction",false).apply();
         hideTouchGate(); showIsland();
+    }
+    void disableEffects() {
+        Plan.prefs(this).edit().putBoolean("touchFriction",false).putBoolean("grayscale",false).apply();
+        hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this);
+        hideIsland(); showIsland();
     }
     void hideTouchGate() {
         touchPath=null; touchLabel=null;
@@ -235,7 +303,12 @@ public class PauseService extends AccessibilityService {
         touchView=null;
     }
     GradientDrawable shape(int color) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(14)); return d; }
-    long usedToday() { return Plan.prefs(this).getLong("used." + LocalDate.now(), 0L); }
+    long usedToday() { return Math.max(0,Plan.prefs(this).getLong("used." + LocalDate.now(), 0L)); }
+    long todayUsedNow() {
+        long active = usagePackage.isEmpty() ? 0 : DailyUsage.activeToday(
+                System.currentTimeMillis(),Math.max(0,SystemClock.elapsedRealtime()-usageStarted),ZoneId.systemDefault());
+        return usedToday()+active;
+    }
     void startUsage(String name) {
         if(name.equals(usagePackage)) return;
         stopUsage(); usagePackage = name; usageStarted = SystemClock.elapsedRealtime(); scheduleBudget(name);
@@ -245,24 +318,32 @@ public class PauseService extends AccessibilityService {
         if(!usagePackage.isEmpty()) {
             long elapsed = Math.max(0, SystemClock.elapsedRealtime() - usageStarted);
             SharedPreferences p = Plan.prefs(this);
-            String key = "used." + LocalDate.now();
-            p.edit().putLong(key, p.getLong(key, 0L) + elapsed).apply();
+            SharedPreferences.Editor edit=p.edit();
+            for(DailyUsage.Segment segment:DailyUsage.split(System.currentTimeMillis(),elapsed,ZoneId.systemDefault())) {
+                String key="used."+segment.day;
+                edit.putLong(key,Math.max(0,p.getLong(key,0L))+segment.milliseconds);
+            }
+            edit.apply();
         }
         usagePackage = ""; usageStarted = 0;
     }
     void scheduleBudget(String name) {
         usageHandler.removeCallbacksAndMessages(null);
-        long remaining = Plan.budget(Plan.prefs(this)) * 60_000L - usedToday();
-        if(remaining <= 0) return;
+        long remaining = Plan.budget(Plan.prefs(this)) * 60_000L - todayUsedNow();
+        long untilMidnight=DailyUsage.untilMidnight(System.currentTimeMillis(),ZoneId.systemDefault());
+        long next=remaining>0 ? Math.min(remaining,untilMidnight) : untilMidnight;
         usageHandler.postDelayed(() -> {
             if(!name.equals(foregroundPackage) || !name.equals(usagePackage) || overlay != null) return;
-            stopUsage(); allowed.remove(name); handler.removeCallbacksAndMessages(null); showPause(name);
-        }, remaining);
+            refreshEffects();
+            scheduleBudget(name);
+        }, Math.max(1,next));
     }
     void showPause(String name) {
         if(wm == null) return;
         Log.i("FocusRampTouch","Pause gate shown");
+        rampHandler.removeCallbacksAndMessages(null);
         hideTouchGate();
+        hideGrayWash(); GrayscaleMode.restore(this);
         hideIsland();
         stopUsage();
         String appName=name;
@@ -329,6 +410,6 @@ public class PauseService extends AccessibilityService {
         }, Math.max(1, expiry - SystemClock.elapsedRealtime()));
     }
     void dismiss() { handler.removeCallbacksAndMessages(null); if(overlay != null && wm != null) { try { wm.removeView(overlay); } catch(RuntimeException ignored) {} } overlay = null; shownPackage = ""; }
-    @Override public void onInterrupt() { stopUsage(); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); GrayscaleMode.restore(this); }
-    @Override public void onDestroy() { stopUsage(); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); GrayscaleMode.restore(this); active.clear(); try { unregisterReceiver(screen); } catch(IllegalArgumentException ignored) {} super.onDestroy(); }
+    @Override public void onInterrupt() { stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); }
+    @Override public void onDestroy() { stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); active.clear(); try { unregisterReceiver(screen); } catch(IllegalArgumentException ignored) {} super.onDestroy(); }
 }

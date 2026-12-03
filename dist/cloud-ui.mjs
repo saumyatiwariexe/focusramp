@@ -1,18 +1,106 @@
-import {endpoint,vaultKey,deviceId,callCloud,webDays,cloudSummary} from './cloud-sync.mjs';
-const SETTINGS='focusramp.sync.settings.v1',LOCAL='focusramp.web.v1';
-const host=document.querySelector('#privacy-view .privacy-content');
-const panel=document.createElement('section');panel.className='cloud-panel';panel.innerHTML=`<h2>Sync across your devices</h2><p>Optional personal cloud vault. Your plan and daily totals can be shared between FocusRamp tools. Detailed task history stays here. Nothing uploads until you press <strong>Sync now</strong>.</p><div class="cloud-fields"><label>AWS sync URL<input id="cloud-url" type="url" placeholder="https://…lambda-url.…on.aws/" autocomplete="off"></label><label>Private vault key<input id="cloud-key" type="password" placeholder="43-character key" autocomplete="off"></label></div><p class="fine-print">The vault key is stored in this browser to reconnect. Anyone with it can read or change your cloud data. Keep it private; never put it in a screenshot or support message. AWS receives your plan and aggregate activity when you sync.</p><div class="form-actions"><button class="button secondary" id="cloud-connect" type="button">Save connection</button><button class="button primary" id="cloud-sync" type="button">Sync now</button><button class="button secondary" id="cloud-disconnect" type="button">Disconnect this browser</button></div><p id="cloud-status" role="status"></p><div id="cloud-summary" class="cloud-summary" hidden><h3>Across connected devices</h3><div class="cloud-summary-grid"><div><strong id="cloud-web">0</strong><span>web focus minutes</span></div><div><strong id="cloud-extension">0</strong><span>browser scrolls</span></div><div><strong id="cloud-android">0</strong><span>Android scrolls</span></div></div><p class="fine-print">These are separate measurements. Browser and Android scrolls are interaction events, not Reels. Devices appear only after each one syncs.</p></div><div id="cloud-conflict" hidden><p>The cloud has a different exam plan. Choose which plan to keep; this choice is never automatic.</p><div class="form-actions"><button id="cloud-use-plan" class="button secondary" type="button">Use cloud plan here</button><button id="cloud-replace-plan" class="button secondary" type="button">Replace cloud plan</button></div></div><div class="form-actions"><button id="cloud-delete" class="button danger" type="button">Delete all cloud data</button></div><p class="fine-print">Disconnect only removes this browser's key. Delete all cloud data removes every connected device's uploaded records; it does not erase local history on those devices.</p>`;
+import {deviceId, callCloud, webDays, cloudSummary} from './cloud-sync.mjs';
+import {cloudConfig, signIn, signUp, signedIn, accessToken, signOut, userId} from './auth.mjs';
+
+const LOCAL = 'focusramp.web.v1';
+localStorage.removeItem('focusramp.sync.settings.v1');
+const host = document.querySelector('#privacy-view .privacy-content');
+const panel = document.createElement('section');
+panel.className = 'cloud-panel';
+panel.innerHTML = `<h2>Sync across your devices</h2><p>Your plan and daily totals can be stored in a private account. Detailed tasks stay in this browser. Sync runs only when you press <strong>Sync now</strong>.</p>
+  <form id="cloud-account" class="settings-form" hidden><div class="form-grid"><label>Email<input id="cloud-email" type="email" autocomplete="email" required></label><label>Password<input id="cloud-password" type="password" minlength="8" autocomplete="current-password" required></label></div><div class="form-actions"><button class="button primary" id="cloud-sign-in" type="submit">Sign in</button><button class="button secondary" id="cloud-sign-up" type="button">Create account</button></div><p class="fine-print">Account creation may require email confirmation. Use a unique password.</p></form>
+  <div class="form-actions"><button class="button primary" id="cloud-sync" type="button" hidden>Sync now</button><button class="button secondary" id="cloud-sign-out" type="button" hidden>Sign out</button></div><p id="cloud-status" role="status"></p>
+  <div id="cloud-summary" class="cloud-summary" hidden><h3>Across your devices</h3><div class="cloud-summary-grid"><div><strong id="cloud-web">—</strong><span>web focus minutes</span></div><div><strong id="cloud-extension">—</strong><span>browser scrolls</span></div><div><strong id="cloud-android">—</strong><span>Android scrolls</span></div></div><p class="fine-print">These are separate measurements. Scroll events are not Reel counts. A device appears after you sync it while signed in to this account.</p></div>
+  <div id="cloud-conflict" hidden><p>Your cloud account has a different exam plan. Choose which one to keep.</p><div class="form-actions"><button id="cloud-use-plan" class="button secondary" type="button">Use cloud plan here</button><button id="cloud-replace-plan" class="button secondary" type="button">Replace cloud plan</button></div></div>
+  <button id="cloud-delete" class="button danger" type="button" hidden>Delete my cloud data</button><p class="fine-print">Signing out keeps local history here. Deleting cloud data removes this account’s uploaded records, not records stored on your devices.</p>`;
 host.append(panel);
-const $=id=>document.getElementById(id);
-let latestVault=null,connection=null;
-try{connection=JSON.parse(localStorage.getItem(SETTINGS)||'null');if(connection){$('cloud-url').value=connection.url;$('cloud-key').value=connection.key;}}catch{}
-function status(message){$('cloud-status').textContent=message;}
-function credentials(){const url=endpoint($('cloud-url').value.trim()),key=vaultKey($('cloud-key').value);return {url,key};}
-function localPlan(){try{const plan=JSON.parse(localStorage.getItem(LOCAL)||'null')?.plan;if(!plan)return null;const {examName,examDate,baseBudget,minBudget,rampEnabled,adult}=plan;return {examName,examDate,baseBudget,minBudget,rampEnabled,adult};}catch{return null;}}
-function present(items){const totals=cloudSummary(items);$('cloud-web').textContent=totals.web.present?totals.web.completedMinutes.toLocaleString():'—';$('cloud-extension').textContent=totals.extension.present?totals.extension.scrollBursts.toLocaleString():'—';$('cloud-android').textContent=totals.android.present?totals.android.scrolls.toLocaleString():'—';$('cloud-summary').hidden=false;const remote=items.find(item=>item.key==='plan');$('cloud-conflict').hidden=!(remote&&localPlan()&&JSON.stringify(remote.payload.plan)!==JSON.stringify(localPlan()));}
-$('cloud-connect').addEventListener('click',()=>{try{connection=credentials();localStorage.setItem(SETTINGS,JSON.stringify(connection));status('Connection saved here. Press Sync now when you are ready to upload.');}catch(error){status(error.message);}});
-$('cloud-sync').addEventListener('click',async()=>{const button=$('cloud-sync');button.disabled=true;status('Connecting to your vault…');try{connection=credentials();localStorage.setItem(SETTINGS,JSON.stringify(connection));const {url,key}=connection;latestVault=await callCloud(url,key,'GET','/v1/vault');const plan=localPlan();if(plan&&!latestVault.items.some(item=>item.key==='plan'))await callCloud(url,key,'PUT','/v1/plan',{plan},0);const id=deviceId(localStorage),path=`/v1/snapshot/web/${id}`,old=latestVault.items.find(item=>item.key===`source#web#${id}`),state=JSON.parse(localStorage.getItem(LOCAL)||'null'),payload={schema:1,deviceId:id,updatedAt:Date.now(),data:{days:webDays(state?.events||[])}};await callCloud(url,key,'PUT',path,payload,old?.revision||0);latestVault=await callCloud(url,key,'GET','/v1/vault');present(latestVault.items);status('Sync complete. Local history remains available offline.');}catch(error){status(`Sync did not complete: ${error.message}`);}finally{button.disabled=false;}});
-$('cloud-use-plan').addEventListener('click',()=>{const plan=latestVault?.items.find(item=>item.key==='plan')?.payload?.plan;if(!plan)return;window.dispatchEvent(new CustomEvent('focusramp:use-cloud-plan',{detail:plan}));$('cloud-conflict').hidden=true;status('Cloud plan applied in this browser. Other tools update when they sync.');});
-$('cloud-replace-plan').addEventListener('click',async()=>{try{const remote=latestVault?.items.find(item=>item.key==='plan'),plan=localPlan();if(!remote||!plan)throw new Error('Sync first and create a local plan.');await callCloud(connection.url,connection.key,'PUT','/v1/plan',{plan},remote.revision);latestVault=await callCloud(connection.url,connection.key,'GET','/v1/vault');present(latestVault.items);status('Cloud plan replaced. Other tools update when they sync.');}catch(error){status(error.message);}});
-$('cloud-disconnect').addEventListener('click',()=>{localStorage.removeItem(SETTINGS);connection=null;$('cloud-key').value='';$('cloud-url').value='';$('cloud-summary').hidden=true;$('cloud-conflict').hidden=true;status('This browser is disconnected. Cloud data remains in the vault.');});
-$('cloud-delete').addEventListener('click',async()=>{if(!confirm('Delete all FocusRamp cloud data for this vault? This cannot be undone and does not erase local data.'))return;try{const {url,key}=credentials();await callCloud(url,key,'DELETE','/v1/vault');latestVault={items:[]};present([]);$('cloud-conflict').hidden=true;status('All cloud data deleted. Local data is still on each device.');}catch(error){status(error.message);}});
+const $ = id => document.getElementById(id);
+let latest = [], config = null;
+function status(message) { $('cloud-status').textContent = message; }
+function localPlan() {
+  try {
+    const plan = JSON.parse(localStorage.getItem(LOCAL) || 'null')?.plan;
+    if (!plan) return null;
+    const {examName, examDate, baseBudget, minBudget, rampEnabled, adult} = plan;
+    return {examName, examDate, baseBudget, minBudget, rampEnabled, adult};
+  } catch { return null; }
+}
+function present(items) {
+  const totals = cloudSummary(items);
+  $('cloud-web').textContent = totals.web.present ? totals.web.completedMinutes.toLocaleString() : '—';
+  $('cloud-extension').textContent = totals.extension.present ? totals.extension.scrollBursts.toLocaleString() : '—';
+  $('cloud-android').textContent = totals.android.present ? totals.android.scrolls.toLocaleString() : '—';
+  $('cloud-summary').hidden = false;
+  const remote = items.find(item => item.key === 'plan');
+  $('cloud-conflict').hidden = !(remote && localPlan() && JSON.stringify(remote.payload.plan) !== JSON.stringify(localPlan()));
+}
+function buttons() {
+  const active = !!config && signedIn();
+  $('cloud-account').hidden = !config || active;
+  $('cloud-sync').hidden = !active;
+  $('cloud-sign-out').hidden = !active;
+  $('cloud-delete').hidden = !active;
+  if (!config) status('Cloud accounts are being set up. Your local planner remains available.');
+  else if (active) status('Signed in. Press Sync now to share your plan and recent totals.');
+  else status('Sign in to keep a private copy of your plan and daily totals.');
+}
+try { config = await cloudConfig(); } catch { config = null; }
+buttons();
+$('cloud-account').addEventListener('submit', async event => {
+  event.preventDefault();
+  try { await signIn(config, $('cloud-email').value.trim(), $('cloud-password').value); $('cloud-password').value = ''; buttons(); }
+  catch (error) { status(error.message); }
+});
+$('cloud-sign-up').addEventListener('click', async () => {
+  if (!$('cloud-email').reportValidity() || !$('cloud-password').reportValidity()) return;
+  try {
+    const data = await signUp(config, $('cloud-email').value.trim(), $('cloud-password').value);
+    $('cloud-password').value = '';
+    buttons();
+    status(data.access_token ? 'Account created. You can sync now.' : 'Check your email to confirm your account, then sign in.');
+  } catch (error) { status(error.message); }
+});
+$('cloud-sign-out').addEventListener('click', async () => { await signOut(config); latest=[]; $('cloud-summary').hidden=true; $('cloud-conflict').hidden=true; buttons(); });
+async function put(key, payload, revision = 0) {
+  const token = await accessToken(config);
+  const method = revision ? 'PATCH' : 'POST';
+  await callCloud(config, token, method, key, payload, revision, userId());
+}
+async function list() { return callCloud(config, await accessToken(config), 'GET'); }
+$('cloud-sync').addEventListener('click', async () => {
+  const button = $('cloud-sync'); button.disabled = true; status('Syncing your account…');
+  try {
+    latest = await list();
+    const plan = localPlan();
+    if (plan && !latest.some(item => item.key === 'plan')) await put('plan', {plan});
+    const id = deviceId(localStorage), key = `source#web#${id}`;
+    const old = latest.find(item => item.key === key);
+    const state = JSON.parse(localStorage.getItem(LOCAL) || 'null');
+    await put(key, {schema:1, deviceId:id, updatedAt:Date.now(), data:{days:webDays(state?.events || [])}}, old?.revision || 0);
+    latest = await list(); present(latest);
+    status('Sync complete. Local history remains available offline.');
+  } catch (error) { buttons(); status(`Sync did not complete: ${error.message}`); }
+  finally { button.disabled = false; }
+});
+$('cloud-use-plan').addEventListener('click', () => {
+  const plan = latest.find(item => item.key === 'plan')?.payload?.plan;
+  if (!plan) return;
+  window.dispatchEvent(new CustomEvent('focusramp:use-cloud-plan', {detail:plan}));
+  $('cloud-conflict').hidden = true; status('Cloud plan applied in this browser. Other devices update when they sync.');
+});
+$('cloud-replace-plan').addEventListener('click', async () => {
+  try {
+    const remote = latest.find(item => item.key === 'plan'), plan = localPlan();
+    if (!remote || !plan) throw new Error('Sync first and create a local plan.');
+    await put('plan', {plan}, remote.revision);
+    latest = await list(); present(latest);
+    status('Cloud plan replaced. Other devices update when they sync.');
+  } catch (error) { status(error.message); }
+});
+$('cloud-delete').addEventListener('click', async () => {
+  if (!confirm('Delete all uploaded FocusRamp data for your account? Local device history will remain.')) return;
+  try {
+    await callCloud(config, await accessToken(config), 'DELETE');
+    latest = []; present([]); $('cloud-conflict').hidden = true;
+    status('Cloud data deleted. Local data is still on each device.');
+  } catch (error) { status(error.message); }
+});

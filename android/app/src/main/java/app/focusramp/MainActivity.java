@@ -227,19 +227,19 @@ public class MainActivity extends Activity {
         }
         if(targets.isEmpty())text(apps,"No supported apps found. Install one of the supported apps, then reopen setup.",14,MUTED,false);
         gap(apps,8); text(apps,"Instagram includes messages.",13,MUTED,false);
-        LinearLayout plan=card(); text(plan,"Daily guide",19,INK,true); gap(plan,16);
+        LinearLayout plan=card(); text(plan,"Daily allowance",19,INK,true); gap(plan,16);
         exam=field(plan,"Exam date (YYYY-MM-DD)",p.getString("exam",LocalDate.now().plusDays(14).toString()),1);
-        base=field(plan,"Usual daily guide (minutes)",""+p.getInt("base",60),2);
-        floor=field(plan,"Exam-day guide (minutes)",""+p.getInt("floor",20),2);
-        ramp=check(plan,"Gradually reduce the guide over 14 days",p.getBoolean("ramp",true));
+        base=field(plan,"Usual selected-app allowance (minutes)",""+p.getInt("base",60),2);
+        floor=field(plan,"Exam-day allowance (minutes)",""+p.getInt("floor",20),2);
+        ramp=check(plan,"Gradually reduce the allowance over 14 days",p.getBoolean("ramp",true));
         LinearLayout access=card(); text(access,"Pause controls",19,INK,true); gap(access,8);
         text(access,"FocusRamp checks the active app name and scroll events. It never reads messages or screen text. Counts stay on this phone.",14,MUTED,false);
-        gap(access,6); text(access,"Pause: 10 seconds at open, 20 seconds after your daily guide.",13,MUTED,false);
+        gap(access,6); text(access,"Opening a selected app starts a voluntary pause. Continue for 1 or 15 minutes. When that time ends, the pause returns. Reaching your daily allowance starts optional effects without another popup.",13,MUTED,false);
         gap(access,10); adult=check(access,"I am 18 or older",p.getBoolean("adult",false));
         consent=check(access,"I agree to this accessibility use",p.getBoolean("consent",false));
         islandToggle=check(access,"Show a floating scroll counter",p.getBoolean("island",true));
         touchToggle=check(access,"Delay taps and swipes in selected apps",p.getBoolean("touchFriction",false));
-        text(access,"Adds 350 ms before each touch and slightly slows swipes. A floating Off button disables it at once. Single-finger gestures only.",13,MUTED,false);
+        text(access,"After today's allowance, each tap or swipe gets a slightly different 250-400 ms delay. It rises to 450-600 ms after 2 more minutes and 650-800 ms after 5. The floating Effects off button disables touch and gray effects. Single-finger gestures only.",13,MUTED,false);
         if(enabled()) button(access,"Save changes",true,v->{if(save()){page=0;render();}});
         else button(access,"Save and enable pauses",true,v->{if(save())startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));});
         if(LocalDate.now().toString().equals(p.getString("skipDay","")))
@@ -250,12 +250,13 @@ public class MainActivity extends Activity {
         button(usage,PhoneUsage.hasAccess(this)?"Manage usage access":"Allow usage access",false,v->openUsageAccess());
         text(usage,PhoneUsage.hasAccess(this)?"Usage access is on":"Usage access is off",13,MUTED,false);
         LinearLayout color=card(); text(color,"Grayscale",19,INK,true); gap(color,7);
-        grayscaleToggle=check(color,"Automatically gray selected apps",p.getBoolean("grayscale",false));
+        grayscaleToggle=check(color,"Gradually gray selected apps",p.getBoolean("grayscale",false));
         text(color,GrayscaleMode.available(this)
-                ? "Experimental ADB access is on. Your previous color setting returns when you leave a selected app or turn this off."
-                : "Android does not grant automatic color control to ordinary apps. This switch works only after a one-time ADB development grant. You can still use Android's grayscale shortcut.",14,MUTED,false);
+                ? "After today's allowance, a neutral gray wash grows immediately, then after 2 and 5 more minutes. At 5 minutes, experimental ADB access can also turn on full system grayscale if no other color correction is active. Your original color setting returns when you leave selected apps."
+                : "After today's allowance, a neutral gray wash grows immediately, then after 2 and 5 more minutes. This is not true grayscale. Full system grayscale needs a one-time ADB development grant; ordinary installs cannot get that permission.",14,MUTED,false);
         button(color,"Restore original colors",false,v->{GrayscaleMode.restore(this);render();});
         button(color,"Open color settings",false,v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        if(enabled()) button(color,"Save effect settings",true,v->{if(save()){page=0;render();}});
         LinearLayout data=card(); text(data,"Your data",19,INK,true); gap(data,8);
         text(data,"Stored on this phone. Optional cloud sync is below.",14,MUTED,false);
         button(data,"Export local data",false,v->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"focusramp-android.json");startActivityForResult(i,1);});
@@ -263,20 +264,34 @@ public class MainActivity extends Activity {
         renderCloud();
     }
     void renderCloud() {
+        CloudSync.removeLegacyVault(p);
         LinearLayout cloud=card();text(cloud,"Cloud sync",19,INK,true);gap(cloud,8);
-        text(cloud,"Optional. Press Sync now to upload your exam guide and recent daily totals. Detailed screen content and messages never upload. Local features keep working offline.",14,MUTED,false);
-        gap(cloud,10);
-        EditText url=field(cloud,"AWS sync URL",p.getString("sync.url","")+ (p.contains("sync.url")?"/":""),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        EditText secret=field(cloud,"Private vault key",p.getString("sync.key",""),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        text(cloud,"Anyone with the key can access your cloud data. Keep it private. The key stays in this phone's app storage and is excluded from exports.",13,MUTED,false);
-        button(cloud,"Save cloud connection",false,v->{try{CloudSync.saveConnection(p,url.getText().toString(),secret.getText().toString());Toast.makeText(this,"Cloud connection saved",Toast.LENGTH_SHORT).show();}catch(Exception error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}});
-        button(cloud,"Sync now",true,v->{try{CloudSync.saveConnection(p,url.getText().toString(),secret.getText().toString());cloudTask(()->CloudSync.sync(getApplicationContext()),false);}catch(Exception error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}});
+        text(cloud,"Optional. Each person has a private account. Sync uploads your plan and recent daily totals only when you press Sync now. Local features work offline.",14,MUTED,false);
+        if(!CloudSync.configured()) {
+            gap(cloud,8);text(cloud,"Cloud sign-in will be available after the Supabase project is configured for this build.",14,MUTED,false);
+            return;
+        }
+        if(!CloudSync.signedIn(p)) {
+            gap(cloud,10);
+            EditText address=field(cloud,"Email","",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            EditText password=field(cloud,"Password","",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            text(cloud,"Your password is sent over HTTPS for sign-in and is never stored in the app.",13,MUTED,false);
+            button(cloud,"Sign in",true,v->{String e=address.getText().toString(),secret=password.getText().toString();password.setText("");cloudTask(()->CloudSync.signIn(getApplicationContext(),e,secret),true);});
+            button(cloud,"Create account",false,v->{String e=address.getText().toString(),secret=password.getText().toString();password.setText("");cloudTask(()->CloudSync.signUp(getApplicationContext(),e,secret),true);});
+            return;
+        }
+        gap(cloud,8);text(cloud,"Signed in as "+CloudSync.email(p),14,INK,true);
+        button(cloud,"Sync now",true,v->cloudTask(()->CloudSync.sync(getApplicationContext()),false));
         button(cloud,"Use cloud exam guide",false,v->cloudTask(()->CloudSync.useCloudPlan(getApplicationContext()),true));
-        button(cloud,"Disconnect this phone",false,v->{p.edit().remove("sync.url").remove("sync.key").apply();Toast.makeText(this,"Phone disconnected. Cloud data remains.",Toast.LENGTH_LONG).show();render();});
-        button(cloud,"Delete all cloud data",false,v->new AlertDialog.Builder(this).setTitle("Delete this vault's cloud data?").setMessage("This removes uploaded records for every connected FocusRamp tool. Each device keeps its local history.").setNegativeButton("Keep cloud data",null).setPositiveButton("Delete cloud data",(dialog,which)->cloudTask(()->CloudSync.deleteCloud(getApplicationContext()),false)).show());
+        button(cloud,"Sign out on this phone",false,v->cloudTask(()->CloudSync.signOut(getApplicationContext()),true));
+        button(cloud,"Delete my uploaded records",false,v->new AlertDialog.Builder(this)
+                .setTitle("Delete your uploaded records?")
+                .setMessage("This removes your FocusRamp cloud records across devices. Your account and this phone's local history remain.")
+                .setNegativeButton("Keep records",null)
+                .setPositiveButton("Delete records",(dialog,which)->cloudTask(()->CloudSync.deleteCloud(getApplicationContext()),false)).show());
     }
     interface CloudAction { String run() throws Exception; }
-    void cloudTask(CloudAction action,boolean rerender) {Toast.makeText(this,"Connecting to your vault…",Toast.LENGTH_SHORT).show();new Thread(()->{try{String message=action.run();runOnUiThread(()->{Toast.makeText(this,message,Toast.LENGTH_LONG).show();if(rerender)render();});}catch(Exception error){runOnUiThread(()->Toast.makeText(this,"Cloud sync did not complete: "+error.getMessage(),Toast.LENGTH_LONG).show());}},"FocusRamp cloud sync").start();}
+    void cloudTask(CloudAction action,boolean rerender) {Toast.makeText(this,"Connecting to your account…",Toast.LENGTH_SHORT).show();new Thread(()->{try{String message=action.run();runOnUiThread(()->{Toast.makeText(this,message,Toast.LENGTH_LONG).show();if(rerender)render();});}catch(Exception error){runOnUiThread(()->Toast.makeText(this,"Cloud action did not complete: "+error.getMessage(),Toast.LENGTH_LONG).show());}},"FocusRamp cloud sync").start();}
     boolean save() {
         try {
             LocalDate.parse(exam.getText().toString().trim()); int b=Integer.parseInt(base.getText().toString()),f=Integer.parseInt(floor.getText().toString());

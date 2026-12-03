@@ -1,15 +1,58 @@
 {
   "manifest_version": 3,
   "name": "FocusRamp — intentional browsing",
-  "version": "0.3.0",
-  "description": "A local, exam-aware pause before YouTube, Instagram and Reddit. No account or tracking server.",
+  "version": "0.4.0",
+  "description": "Pause before selected sites, quiet page effects, and count scrolls. Your controls and local history stay in Chrome.",
+  "homepage_url": "https://focusramp.vercel.app/",
   "minimum_chrome_version": "120",
-  "permissions": ["storage", "declarativeNetRequest", "alarms"],
-  "host_permissions": ["*://*.youtube.com/*", "*://*.instagram.com/*", "*://*.reddit.com/*"],
-  "optional_host_permissions": ["https://*/*"],
-  "background": {"service_worker": "worker.js", "type": "module"},
-  "action": {"default_title": "FocusRamp", "default_popup":"popup.html"},
-  "content_scripts":[{"matches":["*://*.youtube.com/*","*://*.instagram.com/*","*://*.reddit.com/*"],"js":["content.js"],"run_at":"document_start","all_frames":false}],
+  "permissions": [
+    "storage",
+    "declarativeNetRequest",
+    "alarms"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.instagram.com/*",
+    "*://*.reddit.com/*"
+  ],
+  "icons": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"},
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "FocusRamp",
+    "default_popup": "popup.html",
+    "default_icon": {"16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png"}
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.instagram.com/*",
+        "*://*.reddit.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
   "options_page": "options.html",
-  "web_accessible_resources": [{"resources": ["pause.html", "pause.js", "style.css", "core.mjs"], "matches": ["*://*.youtube.com/*", "*://*.instagram.com/*", "*://*.reddit.com/*"]}]
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "pause.html",
+        "pause.js",
+        "style.css",
+        "core.mjs"
+      ],
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.instagram.com/*",
+        "*://*.reddit.com/*"
+      ]
+    }
+  ]
 }

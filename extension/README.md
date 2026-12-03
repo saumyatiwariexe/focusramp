@@ -1,6 +1,6 @@
 # FocusRamp browser companion
 
-Free, local-first Chrome Manifest V3 extension. No account, telemetry, cloud dependency, store fee or API key is needed to load it unpacked. Optional manual AWS sync can be connected later. It is an early prototype, not a Chrome Web Store release.
+Free, local-first Chrome Manifest V3 extension. No account, telemetry, cloud dependency, or API key is needed to load it unpacked. Optional per-user Supabase sync is prepared but disabled until the public project configuration is supplied and tested. This source tree has not been submitted to the Chrome Web Store.
 
 ## Install
 
@@ -22,13 +22,13 @@ No pauses are enabled by default. Turn them off in settings or remove the extens
 - The 14-day exam ramp changes a **suggested daily allowance budget**, reaching the selected minimum on exam day and resetting afterward. It does not impose a hard daily limit. The pause suggests a one-minute allowance when less than five budget minutes remain; the choice remains yours.
 - Metrics are pause attempts, explicit continues, explicit leaves, **granted session minutes**, and scroll bursts. Granted minutes are not browsing duration. A scroll burst is not a Reel or post count. Tab closure does not count as an explicit leave. No baseline-effectiveness claim is made.
 - Optional page effects on selected sites include a 350 ms delay for supported ordinary links and buttons, slower wheel/swipe scrolling, page-only grayscale, and a floating scroll-burst counter. The pill's **Effects off** button disables all four immediately; the toolbar popup has the same switch. Some websites ignore synthetic clicks or implement gestures outside these handlers, so interaction effects are experimental and may not work on every control. Form inputs, typing, media controls and keyboard activation remain native.
-- The hosted web dashboard and extension have separate local storage. Optional sync uploads daily aggregates only when **Sync now** is pressed; it requires a self-hosted AWS vault and has no live backend configured yet.
+- The hosted web dashboard and extension have separate local storage. Optional account sync will upload daily aggregates only when **Sync now** is pressed. It is disabled in this build until the Supabase project is configured.
 
 ## Data and permissions
 
-Only settings, up to 90 active days of aggregate counts, and temporary tab/session metadata are stored in Chrome local/session storage. A content script observes user input and scroll events on the three selected domains to provide optional page effects and count bursts. It does not read page text, messages, form values or browsing history. At expiry, Chrome supplies the allowed tab URL; only its hostname is checked in memory, and no path or query is retained or logged. Domain permissions are limited to the three supported services (including subdomains). `storage` holds settings and counts; `declarativeNetRequest` applies redirects/allowances; `alarms` expires allowances. No remote scripts, analytics or network API calls are included.
+Only settings, up to 90 active days of aggregate counts, and temporary tab/session metadata are stored in Chrome local/session storage. A content script observes user input and scroll events on the three selected domains to provide optional page effects and count bursts. It does not read page text, messages, form values or browsing history. At expiry, Chrome supplies the allowed tab URL; only its hostname is checked in memory, and no path or query is retained or logged. Domain permissions are limited to the three supported services (including subdomains). `storage` holds settings and counts; `declarativeNetRequest` applies redirects/allowances; `alarms` expires allowances. No remote scripts or analytics are included. When account sync is configured, explicit sign-in and **Sync now** use HTTPS requests to Supabase Auth and its user-scoped database API. Tokens are kept in extension-origin IndexedDB rather than the content-script-accessible Chrome local store.
 
-The pause page is web-accessible on supported domains as required for extension redirects. It validates supported site keys and worker messages; only extension settings can change or delete the plan. Local exports contain settings and daily aggregate counts. Delete clears storage, redirect/allow rules and alarms, and turns pauses off. Exports already downloaded remain the user's files. Disabling/uninstalling can always bypass this voluntary tool.
+The pause page is web-accessible on supported domains as required for extension redirects. It validates supported site keys and worker messages; only extension settings can change or delete the plan. Local exports contain settings and daily aggregate counts. Delete clears storage, redirect/allow rules, alarms and local account tokens, and turns pauses off. Exports already downloaded remain the user's files. Disabling/uninstalling can always bypass this voluntary tool. The former personal-vault key stored under `sync` is removed on opening options after this update.
 
 ## Checks
 
@@ -61,6 +61,8 @@ Unit tests exercise policy boundaries and rule scope. The optional `tests/browse
 
 No device/browser acceptance test is claimed merely because unit tests pass.
 
+Chrome Web Store listing copy, privacy disclosure, generated images, and remaining publication gates are in [STORE-LISTING.md](STORE-LISTING.md). Store publication requires separate developer registration and review; unpacked local use does not.
+
 ### Verification recorded 2026-12-03
 
 The automated smoke test passed in a real isolated headless Chromium installation: default-off state, adult opt-in, real domain navigation redirect, ten-second countdown, reload without duplicate attempt, Continue opening the canonical homepage with a tab-specific allowance, a separate tab still pausing, immediate Leave, settings desktop/mobile layouts without horizontal overflow, data deletion and dynamic/session-rule cleanup. External destination response content was not required (the environment intermittently returned a network error). Screenshots were visually inspected.
@@ -70,3 +72,7 @@ Version 0.1.1 additionally passed an actual one-minute alarm test: the already-o
 ### Version 0.2.0 validation boundary
 
 The options page, popup, and content pill passed isolated Chromium UI tests with a mocked extension runtime at desktop and mobile widths. Unit tests passed. The full unpacked-extension browser smoke could not start a service worker in the available Chrome automation environment, so the new page effects need a manual desktop Chrome acceptance run. Some sites may ignore synthetic click replay; use the immediate Effects off control if a site behaves unexpectedly.
+
+### Version 0.4.0 validation boundary
+
+The account UI is prepared for per-user Supabase email/password sign-in, and the old personal-vault key UI has been removed. Account controls display a disabled state while `cloud-config.mjs` has no Supabase project URL and publishable key. The options UI smoke test and unit tests pass. Real sign-in, email confirmation, cross-user isolation, token refresh, cloud deletion, and Chrome Web Store review remain release gates.
