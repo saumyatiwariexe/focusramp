@@ -41,7 +41,7 @@ Generate the images with `python extension/scripts/make-icons.py`, `python exten
 
 ## Release gates
 
-1. Create the Supabase `focusramp_records` table with authenticated-only grants and row level security on `user_id = auth.uid()`. Then set `supabaseUrl` and `publishableKey` in `cloud-config.mjs`. These are public project values, not secrets. Never put a `service_role` or secret key in the extension.
+1. Create the Supabase `focusramp_records` table with authenticated-only grants and row level security on `user_id = auth.uid()`. Set Vercel's `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to generate the downloadable ZIP with those public values. The source `cloud-config.mjs` remains blank. Never put a `service_role` or secret key in the extension.
 2. Verify that Supabase Auth and the Data API allow cross-origin requests from the production extension. If needed, add only the exact project hostname to manifest host permissions after the project is created. Do not add a wildcard HTTPS permission.
 3. Test real sign-up, email confirmation, sign-in, token refresh, Sync now, cross-user isolation, sign-out, and cloud deletion with an unpacked production-configured build. Test the extension on the three selected sites, one-minute expiry, worker suspension, narrow options width, and all optional page effects.
 4. Build the upload ZIP with only extension runtime files. Inspect the ZIP contents for keys, local data, development assets, and unneeded permissions. Run `node --test extension/tests/*.test.mjs` and the browser smoke checks. Confirm `privacy.html` is live at the listing URL and matches the enabled behavior.

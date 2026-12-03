@@ -63,6 +63,8 @@ No device/browser acceptance test is claimed merely because unit tests pass.
 
 Chrome Web Store listing copy, privacy disclosure, generated images, and remaining publication gates are in [STORE-LISTING.md](STORE-LISTING.md). Store publication requires separate developer registration and review; unpacked local use does not.
 
+The Vercel build can package a downloadable extension ZIP with public Supabase project values. Set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel; the ZIP embeds them in `cloud-config.mjs`. With neither variable, the ZIP keeps account sync disabled. A partial configuration or secret key fails the build. The source tree's config stays blank. Never provide a Supabase service-role or secret key to a browser build.
+
 ### Verification recorded 2026-12-03
 
 The automated smoke test passed in a real isolated headless Chromium installation: default-off state, adult opt-in, real domain navigation redirect, ten-second countdown, reload without duplicate attempt, Continue opening the canonical homepage with a tab-specific allowance, a separate tab still pausing, immediate Leave, settings desktop/mobile layouts without horizontal overflow, data deletion and dynamic/session-rule cleanup. External destination response content was not required (the environment intermittently returned a network error). Screenshots were visually inspected.

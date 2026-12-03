@@ -1,7 +1,17 @@
 plugins { id 'com.android.application' }
+def cloudUrl = System.getenv('SUPABASE_URL') ?: ''
+def cloudKey = System.getenv('SUPABASE_PUBLISHABLE_KEY') ?: ''
+if ((cloudUrl || cloudKey) && (!(cloudUrl ==~ /https:\/\/[a-z0-9-]+\.supabase\.co/) || !(cloudKey ==~ /sb_publishable_[A-Za-z0-9_-]{10,}/))) {
+    throw new GradleException('Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to valid public Supabase project values, or leave both blank.')
+}
 android {
     namespace 'app.focusramp'
     compileSdk 36
-    defaultConfig { applicationId 'app.focusramp'; minSdk 26; targetSdk 36; versionCode 7; versionName '0.6.0' }
+    buildFeatures { buildConfig true }
+    defaultConfig {
+        applicationId 'app.focusramp'; minSdk 26; targetSdk 36; versionCode 7; versionName '0.6.0'
+        buildConfigField 'String', 'SUPABASE_URL', '"' + cloudUrl + '"'
+        buildConfigField 'String', 'SUPABASE_PUBLISHABLE_KEY', '"' + cloudKey + '"'
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

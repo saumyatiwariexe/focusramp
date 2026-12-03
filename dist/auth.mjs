@@ -9,7 +9,7 @@ export async function cloudConfig() {
   if (!raw?.supabaseUrl || !raw?.publishableKey) return null;
   const url = new URL(raw.supabaseUrl);
   if (url.protocol !== 'https:' || !HOST.test(url.hostname) || url.pathname !== '/' || url.search || url.hash || url.username || url.password) throw new Error('Cloud setup is invalid.');
-  if (!/^[A-Za-z0-9_.-]{20,512}$/.test(raw.publishableKey)) throw new Error('Cloud key is invalid.');
+  if (!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(raw.publishableKey)) throw new Error('Cloud key must be a public publishable key.');
   return {supabaseUrl: url.origin, publishableKey: raw.publishableKey};
 }
 

@@ -19,9 +19,8 @@ import org.json.JSONObject;
 
 /** Manual per-user Supabase sync. RLS is the authorization boundary. */
 final class CloudSync {
-    // Replace these with this project's public URL and publishable key before release.
-    private static final String SUPABASE_URL = "";
-    private static final String PUBLISHABLE_KEY = "";
+    private static final String SUPABASE_URL = BuildConfig.SUPABASE_URL;
+    private static final String PUBLISHABLE_KEY = BuildConfig.SUPABASE_PUBLISHABLE_KEY;
     private static final int MAX_RESPONSE = 500_000;
     private static final class CloudHttpException extends Exception {
         final int status;
@@ -31,7 +30,7 @@ final class CloudSync {
 
     static boolean configured() {
         return SUPABASE_URL.matches("https://[a-z0-9-]+\\.supabase\\.co")
-                && PUBLISHABLE_KEY.matches("[A-Za-z0-9_.-]{20,}");
+                && PUBLISHABLE_KEY.matches("sb_publishable_[A-Za-z0-9_-]{10,}");
     }
     static void removeLegacyVault(SharedPreferences p) {
         if(p.contains("sync.url")||p.contains("sync.key"))p.edit().remove("sync.url").remove("sync.key").apply();

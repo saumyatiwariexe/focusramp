@@ -6,6 +6,12 @@ $ErrorActionPreference = 'Stop'
 if (-not $Sdk -or -not $Jdk) { throw 'Set ANDROID_HOME and JAVA_HOME, or pass -Sdk and -Jdk.' }
 $project = $PSScriptRoot
 $output = Join-Path $project 'app/build/sdk-local'
+$cloudUrl = [string]$env:SUPABASE_URL
+$cloudKey = [string]$env:SUPABASE_PUBLISHABLE_KEY
+if (($cloudUrl -ne '' -or $cloudKey -ne '') -and
+    ($cloudUrl -cnotmatch '^https://[a-z0-9-]+\.supabase\.co$' -or $cloudKey -cnotmatch '^sb_publishable_[A-Za-z0-9_-]{10,}$')) {
+    throw 'Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to valid public Supabase project values, or leave both blank.'
+}
 $buildTools = Join-Path $Sdk 'build-tools/36.0.0'
 $androidJar = Join-Path $Sdk 'platforms/android-36/android.jar'
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
@@ -13,6 +19,10 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
 }
 New-Item -ItemType Directory -Force "$output/classes", "$output/dex", "$output/generated" | Out-Null
+$configDir = Join-Path $output 'generated/app/focusramp'
+New-Item -ItemType Directory -Force $configDir | Out-Null
+$buildConfig = "package app.focusramp;`npublic final class BuildConfig {`n  public static final String SUPABASE_URL = `"$cloudUrl`";`n  public static final String SUPABASE_PUBLISHABLE_KEY = `"$cloudKey`";`n}`n"
+[System.IO.File]::WriteAllText((Join-Path $configDir 'BuildConfig.java'), $buildConfig, [System.Text.UTF8Encoding]::new($false))
 Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
 [xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"
 $manifest.manifest.SetAttribute('package', 'app.focusramp')

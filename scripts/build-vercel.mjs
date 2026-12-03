@@ -1,5 +1,6 @@
 import {cpSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {buildExtensionZip} from './build-extension-zip.mjs';
 
 const source = resolve('dist');
 const output = resolve('build');
@@ -17,6 +18,16 @@ try {
 rmSync(output, {recursive: true, force: true});
 mkdirSync(output, {recursive: true});
 cpSync(source, output, {recursive: true});
+const supabaseUrl = process.env.SUPABASE_URL || '';
+const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || '';
+if (supabaseUrl || publishableKey) {
+  if (!supabaseUrl || !publishableKey) throw new Error('Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, or neither.');
+  const url = new URL(supabaseUrl);
+  if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname) || url.pathname !== '/' || url.search || url.hash || url.username || url.password) throw new Error('SUPABASE_URL must be a project HTTPS origin.');
+  if (!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(publishableKey)) throw new Error('SUPABASE_PUBLISHABLE_KEY must be a public publishable key, never a secret key.');
+  writeFileSync(resolve(output, 'cloud-config.json'), JSON.stringify({supabaseUrl:url.origin,publishableKey}, null, 2) + '\n');
+}
+const extension = buildExtensionZip({destination:resolve(output,'downloads/focusramp-extension.zip')});
 for (const file of ['index.html', 'privacy.html', 'robots.txt', 'sitemap.xml']) {
   const path = resolve(output, file);
   const original = readFileSync(path, 'utf8');
@@ -24,3 +35,5 @@ for (const file of ['index.html', 'privacy.html', 'robots.txt', 'sitemap.xml']) 
   writeFileSync(path, original.replaceAll(placeholder, origin));
 }
 console.log(`Built FocusRamp static site for ${origin}`);
+console.log(supabaseUrl ? 'Supabase account UI configured with public client values.' : 'Supabase account UI disabled until public client values are configured.');
+console.log(`Built extension download (${extension.files} files; account sync ${extension.configured ? 'configured' : 'disabled'}).`);

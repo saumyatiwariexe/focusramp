@@ -7,7 +7,7 @@ export function configured() {
   try {
     const url = new URL(CLOUD.supabaseUrl);
     return url.protocol === 'https:' && /^[a-z0-9-]+\.supabase\.co$/.test(url.hostname) && url.pathname === '/' &&
-      !url.search && !url.hash && !url.username && !url.password && /^[A-Za-z0-9_.-]{20,}$/.test(CLOUD.publishableKey);
+      !url.search && !url.hash && !url.username && !url.password && /^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(CLOUD.publishableKey);
   } catch { return false; }
 }
 
