@@ -124,4 +124,5 @@ $('sample-feed').addEventListener('scroll',()=>{
 },{passive:true});
 $('reset-preview').addEventListener('click',()=>{previewScrollCount=0;lastPreviewScroll=-Infinity;ignorePreviewScrollUntil=performance.now()+350;$('sample-feed').scrollTop=0;cancelPreviewReaction();previewReactionTimer=null;renderPreview();});
 
+window.addEventListener('focusramp:use-cloud-plan',event=>{const cloud=event.detail,plan={...cloud,sites:state.plan?.sites||['YouTube','Instagram'],preview:previewSettings(state.plan)};if(!validatePlan(plan))return;withState(()=>{state.plan=plan;save();render();notify('Cloud exam plan applied.');}).catch(()=>notify('Cloud plan could not be saved here.'));});
 let lastDay=localDay();setInterval(()=>{renderTimer();if($('pause-dialog').open)renderPause();if(localDay()!==lastDay){lastDay=localDay();render();}},500);render();renderView();updateStorageStatus();if(!navigator.locks){document.querySelector('.local-note').textContent='Use one tab at a time';}if(startupWarning)notify(startupWarning);

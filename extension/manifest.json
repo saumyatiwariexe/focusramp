@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "FocusRamp — intentional browsing",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A local, exam-aware pause before YouTube, Instagram and Reddit. No account or tracking server.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "declarativeNetRequest", "alarms"],
   "host_permissions": ["*://*.youtube.com/*", "*://*.instagram.com/*", "*://*.reddit.com/*"],
+  "optional_host_permissions": ["https://*/*"],
   "background": {"service_worker": "worker.js", "type": "module"},
   "action": {"default_title": "FocusRamp", "default_popup":"popup.html"},
   "content_scripts":[{"matches":["*://*.youtube.com/*","*://*.instagram.com/*","*://*.reddit.com/*"],"js":["content.js"],"run_at":"document_start","all_frames":false}],

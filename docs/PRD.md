@@ -14,7 +14,7 @@ Students can open distracting apps/sites automatically during study time. FocusR
 6. Native Android prototype with graphical navigation, installed-app icons, optional system Usage Access for per-app foreground time, and explicit feasibility/build/device verification status.
 
 ## Deferred
-Cross-device sync, group comparisons, attention tests, research-grade background monitoring, and randomized efficacy claims. The Android prototype has an opt-in single-finger touch delay and a development-only automatic grayscale experiment. These remain outside a production readiness claim. It counts deduplicated scroll events from selected apps, but cannot reliably identify Reels or Shorts. It does not access Digital Wellbeing's private records; with separate user-granted Usage Access it can show Android foreground-time statistics.
+Live cross-device sync, group comparisons, attention tests, research-grade background monitoring, and randomized efficacy claims. Optional personal AWS sync source is prepared but cannot be deployed without an AWS account, and its updated Android APK requires a physical-device test. The Android prototype has an opt-in single-finger touch delay and a development-only automatic grayscale experiment. These remain outside a production readiness claim. It counts deduplicated scroll events from selected apps, but cannot reliably identify Reels or Shorts. It does not access Digital Wellbeing's private records; with separate user-granted Usage Access it can show Android foreground-time statistics.
 
 ## Acceptance
 - A new visitor can create a plan, inspect its ramp, run a timer, and try a pause without signing up to an application backend.

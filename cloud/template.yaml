@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: FocusRamp single-owner, opt-in sync vault
+Parameters:
+  VaultKeyHash:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '^[a-f0-9]{64}$'
+    Description: SHA-256 of a locally generated 32-byte vault key; never pass the raw key here.
+  AllowedOrigin:
+    Type: String
+    Default: https://focusramp-study-6f6ef8.chippercaramel8.chatgpt.site
+    AllowedPattern: '^https://[A-Za-z0-9.-]+$'
+  ExtensionOrigin:
+    Type: String
+    Default: ''
+    Description: Optional exact chrome-extension:// ID. Empty allows any Chrome extension origin, but the vault key is still required.
+Resources:
+  VaultTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      BillingMode: PROVISIONED
+      TableClass: STANDARD
+      ProvisionedThroughput:
+        ReadCapacityUnits: 25
+        WriteCapacityUnits: 25
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+  SyncFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: lambda.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 5
+      ReservedConcurrentExecutions: 2
+      FunctionUrlConfig:
+        AuthType: NONE
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref VaultTable
+          VAULT_KEY_HASH: !Ref VaultKeyHash
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+          EXTENSION_ORIGIN: !Ref ExtensionOrigin
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:BatchWriteItem]
+              Resource: !GetAtt VaultTable.Arn
+  SyncLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${SyncFunction}
+      RetentionInDays: 3
+Outputs:
+  SyncUrl:
+    Description: Enter this URL in FocusRamp clients; it is not an authentication secret.
+    Value: !GetAtt SyncFunctionUrl.FunctionUrl

@@ -1,6 +1,6 @@
 # FocusRamp Android experimental prototype
 
-Android 8+ native Java application. No server, account, Internet permission, analytics SDK, or third-party runtime dependencies. The app uses Android Views and local SharedPreferences. This is an experimental APK, not a Play Store release.
+Android 8+ native Java application. The currently published 0.5.1 APK has no cloud sync. New source includes optional manual AWS sync and an Internet permission, but it has only been compiled; a connected-phone acceptance test is required before an updated APK can be distributed. No account, analytics SDK, or third-party runtime dependency is required for local use. The app uses Android Views and local SharedPreferences. This is an experimental APK, not a Play Store release.
 
 ## Implemented
 

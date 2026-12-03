@@ -7,4 +7,4 @@
 5. Validation: 5-8 adult student usability interviews as a suggested recruitment target (not completed research), fix observed confusion, then plan a feasibility pilot.
 6. Selection package: choose an actual event, map its rubric to working evidence, record demo, document limitations and milestones.
 
-Deferred until evidence supports scope: shared sync, research-grade monitoring, groups, efficacy trial, adaptive friction, store releases.
+Optional shared sync source is prepared. Next gates are a new AWS Free Plan account, live service checks, and a physical-device test before distributing an updated Android APK. Research-grade monitoring, groups, efficacy trial, adaptive friction, and store releases remain deferred.

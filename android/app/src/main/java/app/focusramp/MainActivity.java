@@ -257,10 +257,26 @@ public class MainActivity extends Activity {
         button(color,"Restore original colors",false,v->{GrayscaleMode.restore(this);render();});
         button(color,"Open color settings",false,v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         LinearLayout data=card(); text(data,"Your data",19,INK,true); gap(data,8);
-        text(data,"Stored on this phone. No account or sync.",14,MUTED,false);
+        text(data,"Stored on this phone. Optional cloud sync is below.",14,MUTED,false);
         button(data,"Export local data",false,v->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,"focusramp-android.json");startActivityForResult(i,1);});
         button(data,"Delete local data",false,v->new AlertDialog.Builder(this).setTitle("Delete this device's data?").setMessage("Removes your plan, consent and counts. App pauses stop. Android service access can also be disabled in Settings.").setNegativeButton("Keep data",null).setPositiveButton("Delete data",(d,w)->{p.edit().clear().apply();PauseService.dismissActive();render();}).show());
+        renderCloud();
     }
+    void renderCloud() {
+        LinearLayout cloud=card();text(cloud,"Cloud sync",19,INK,true);gap(cloud,8);
+        text(cloud,"Optional. Press Sync now to upload your exam guide and recent daily totals. Detailed screen content and messages never upload. Local features keep working offline.",14,MUTED,false);
+        gap(cloud,10);
+        EditText url=field(cloud,"AWS sync URL",p.getString("sync.url","")+ (p.contains("sync.url")?"/":""),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        EditText secret=field(cloud,"Private vault key",p.getString("sync.key",""),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        text(cloud,"Anyone with the key can access your cloud data. Keep it private. The key stays in this phone's app storage and is excluded from exports.",13,MUTED,false);
+        button(cloud,"Save cloud connection",false,v->{try{CloudSync.saveConnection(p,url.getText().toString(),secret.getText().toString());Toast.makeText(this,"Cloud connection saved",Toast.LENGTH_SHORT).show();}catch(Exception error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}});
+        button(cloud,"Sync now",true,v->{try{CloudSync.saveConnection(p,url.getText().toString(),secret.getText().toString());cloudTask(()->CloudSync.sync(getApplicationContext()),false);}catch(Exception error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}});
+        button(cloud,"Use cloud exam guide",false,v->cloudTask(()->CloudSync.useCloudPlan(getApplicationContext()),true));
+        button(cloud,"Disconnect this phone",false,v->{p.edit().remove("sync.url").remove("sync.key").apply();Toast.makeText(this,"Phone disconnected. Cloud data remains.",Toast.LENGTH_LONG).show();render();});
+        button(cloud,"Delete all cloud data",false,v->new AlertDialog.Builder(this).setTitle("Delete this vault's cloud data?").setMessage("This removes uploaded records for every connected FocusRamp tool. Each device keeps its local history.").setNegativeButton("Keep cloud data",null).setPositiveButton("Delete cloud data",(dialog,which)->cloudTask(()->CloudSync.deleteCloud(getApplicationContext()),false)).show());
+    }
+    interface CloudAction { String run() throws Exception; }
+    void cloudTask(CloudAction action,boolean rerender) {Toast.makeText(this,"Connecting to your vault…",Toast.LENGTH_SHORT).show();new Thread(()->{try{String message=action.run();runOnUiThread(()->{Toast.makeText(this,message,Toast.LENGTH_LONG).show();if(rerender)render();});}catch(Exception error){runOnUiThread(()->Toast.makeText(this,"Cloud sync did not complete: "+error.getMessage(),Toast.LENGTH_LONG).show());}},"FocusRamp cloud sync").start();}
     boolean save() {
         try {
             LocalDate.parse(exam.getText().toString().trim()); int b=Integer.parseInt(base.getText().toString()),f=Integer.parseInt(floor.getText().toString());
@@ -276,7 +292,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==1&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){
-                JSONObject json=new JSONObject();for(Map.Entry<String,?> entry:p.getAll().entrySet())json.put(entry.getKey(),JSONObject.wrap(entry.getValue()));
+                JSONObject json=new JSONObject();for(Map.Entry<String,?> entry:p.getAll().entrySet())if(!entry.getKey().startsWith("sync."))json.put(entry.getKey(),JSONObject.wrap(entry.getValue()));
                 out.write(json.toString(2).getBytes(StandardCharsets.UTF_8));Toast.makeText(this,"Export saved",Toast.LENGTH_SHORT).show();
             }catch(Exception e){Toast.makeText(this,"Could not export. Choose another location.",Toast.LENGTH_LONG).show();}
         }

@@ -17,3 +17,6 @@ The Chrome companion is distributed as an unpacked extension ZIP. Native Android
 
 ## Deployment
 The Sites manifest .openai/hosting.json holds the deployment identity; dist is the static output. Preserve audience and ID on updates. The repository remains runnable without Sites through the included Node static server. Platform subscription/hosting terms can change; do not promise perpetual third-party hosting for free.
+
+## ADR 006: opt-in personal AWS vault
+Accepted for source preparation 2026-12-03. A single-owner DynamoDB Standard table and Lambda function URL can hold the shared exam plan plus per-installation daily aggregate snapshots. A random 256-bit bearer key, stored only on linked devices, gates data access; the Lambda environment stores its hash. Every upload is manual and revision-checked. Local stores remain authoritative for detailed records and offline behavior. Cloud daily totals are source-specific and must not be merged into the web study timer's local graphs. No AWS account is connected, so this is not a deployed backend. The new-account AWS Free Plan has a six-month/credit expiry; it cannot support a claim of indefinite free cloud sync.

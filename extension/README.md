@@ -1,6 +1,6 @@
 # FocusRamp browser companion
 
-Free, local-only Chrome Manifest V3 extension. No account, telemetry, cloud dependency, store fee or API key is needed to load it unpacked. It is an early prototype, not a Chrome Web Store release.
+Free, local-first Chrome Manifest V3 extension. No account, telemetry, cloud dependency, store fee or API key is needed to load it unpacked. Optional manual AWS sync can be connected later. It is an early prototype, not a Chrome Web Store release.
 
 ## Install
 
@@ -22,7 +22,7 @@ No pauses are enabled by default. Turn them off in settings or remove the extens
 - The 14-day exam ramp changes a **suggested daily allowance budget**, reaching the selected minimum on exam day and resetting afterward. It does not impose a hard daily limit. The pause suggests a one-minute allowance when less than five budget minutes remain; the choice remains yours.
 - Metrics are pause attempts, explicit continues, explicit leaves, **granted session minutes**, and scroll bursts. Granted minutes are not browsing duration. A scroll burst is not a Reel or post count. Tab closure does not count as an explicit leave. No baseline-effectiveness claim is made.
 - Optional page effects on selected sites include a 350 ms delay for supported ordinary links and buttons, slower wheel/swipe scrolling, page-only grayscale, and a floating scroll-burst counter. The pill's **Effects off** button disables all four immediately; the toolbar popup has the same switch. Some websites ignore synthetic clicks or implement gestures outside these handlers, so interaction effects are experimental and may not work on every control. Form inputs, typing, media controls and keyboard activation remain native.
-- The hosted web dashboard and extension have separate local storage. There is no automatic sync.
+- The hosted web dashboard and extension have separate local storage. Optional sync uploads daily aggregates only when **Sync now** is pressed; it requires a self-hosted AWS vault and has no live backend configured yet.
 
 ## Data and permissions
 

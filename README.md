@@ -20,12 +20,13 @@ Open http://127.0.0.1:4173. The static app is in `dist/`; there is no dependency
 | Chrome extension | Supported-domain navigation pauses, deliberate continue/leave, timed allowance, optional page grayscale, slowed scrolling, supported click delay, local scroll-burst and decision counts | Unpacked installation; page effects can vary by website; granted minutes are not measured browsing time; not all SPA/offline navigation is covered |
 | Android prototype | Selected-app pause gate, app icons, local exam guidance, charts, scroll-event counts and optional Android-reported app time | Experimental sideloaded APK; accessibility and optional Usage Access require separate user grants; scroll events are not Reel counts and FocusRamp's own guided time is an estimate |
 
-These platforms keep separate local stores; there is no cross-device sync. No efficacy study has been conducted.
+These platforms keep separate local stores. Optional AWS sync source is available for a personal vault, but no AWS account or live backend is connected yet, and the published Android APK does not include sync. See [cloud/README.md](cloud/README.md). No efficacy study has been conducted.
 
 ## Install companions
 
 - Chrome: see [extension/README.md](extension/README.md); load the extension directory unpacked, or extract `dist/downloads/focusramp-extension.zip` after packaging.
 - Android: read [android/README.md](android/README.md) and the physical-device checklist before using the experimental `dist/downloads/focusramp-experimental.apk`. One-device testing does not establish reliable interception across phones or app versions.
+- Optional cloud sync: [AWS setup, cost boundary, and verification](cloud/README.md). Local use needs no cloud account.
 
 ## Project guide
 
