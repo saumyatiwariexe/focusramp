@@ -1,16 +1,16 @@
 # FocusRamp browser companion
 
-Free, local-first Chrome Manifest V3 extension. No account, telemetry, cloud dependency, or API key is needed to load it unpacked. Optional per-user Supabase sync is prepared but disabled until the public project configuration is supplied and tested. This source tree has not been submitted to the Chrome Web Store.
+Free Chrome Manifest V3 extension with a personal plan and local history. A FocusRamp account is required to start; once signed in, the saved plan and counts work offline. Manual per-user Supabase sync is prepared but disabled until the public project configuration is supplied and tested. This source tree has not been submitted to the Chrome Web Store.
 
 ## Install
 
 1. Extract the extension ZIP, or use this `extension` directory directly.
 2. Open `chrome://extensions` in desktop Chrome 120 or newer.
 3. Turn on **Developer mode**, select **Load unpacked**, and choose the directory containing `manifest.json`.
-4. Click FocusRamp's toolbar action, then **Open my plan**. Confirm that you are 18+, choose sites and enable pauses, then save. Page effects are separate optional switches.
+4. Click FocusRamp's toolbar action, then **Open sign in**. Sign in with Google (or an existing email account). Confirm that you are 18+, choose sites and enable pauses, then save. Page effects are separate optional switches.
 5. Open a fresh page on a selected site. A ten-second pause appears. Leave immediately, or choose a 1-, 5-, or 15-minute tab allowance and continue.
 
-No pauses are enabled by default. Turn them off in settings or remove the extension at any time. Loading unpacked is free; publishing through a store is a separate future decision.
+No pauses are enabled by default. Signing out hides the local plan and removes active pause rules. Turn pauses off in settings or remove the extension at any time. Loading unpacked is free; publishing through a store is a separate future decision.
 
 ## What works and what does not
 
@@ -22,13 +22,13 @@ No pauses are enabled by default. Turn them off in settings or remove the extens
 - The 14-day exam ramp changes a **suggested daily allowance budget**, reaching the selected minimum on exam day and resetting afterward. It does not impose a hard daily limit. The pause suggests a one-minute allowance when less than five budget minutes remain; the choice remains yours.
 - Metrics are pause attempts, explicit continues, explicit leaves, **granted session minutes**, and scroll bursts. Granted minutes are not browsing duration. A scroll burst is not a Reel or post count. Tab closure does not count as an explicit leave. No baseline-effectiveness claim is made.
 - Optional page effects on selected sites include a 350 ms delay for supported ordinary links and buttons, slower wheel/swipe scrolling, page-only grayscale, and a floating scroll-burst counter. The pill's **Effects off** button disables all four immediately; the toolbar popup has the same switch. Some websites ignore synthetic clicks or implement gestures outside these handlers, so interaction effects are experimental and may not work on every control. Form inputs, typing, media controls and keyboard activation remain native.
-- The hosted web dashboard and extension have separate local storage. Optional account sync will upload daily aggregates only when **Sync now** is pressed. It is disabled in this build until the Supabase project is configured.
+- The hosted web dashboard and extension have separate local storage. Local settings and counts are scoped to the signed-in account. Optional account sync uploads daily aggregates only when **Sync now** is pressed. It is disabled in this build until the Supabase project is configured.
 
 ## Data and permissions
 
-Only settings, up to 90 active days of aggregate counts, and temporary tab/session metadata are stored in Chrome local/session storage. A content script observes user input and scroll events on the three selected domains to provide optional page effects and count bursts. It does not read page text, messages, form values or browsing history. At expiry, Chrome supplies the allowed tab URL; only its hostname is checked in memory, and no path or query is retained or logged. Domain permissions are limited to the three supported services (including subdomains). `storage` holds settings and counts; `declarativeNetRequest` applies redirects/allowances; `alarms` expires allowances. No remote scripts or analytics are included. When account sync is configured, explicit sign-in and **Sync now** use HTTPS requests to Supabase Auth and its user-scoped database API. Tokens are kept in extension-origin IndexedDB rather than the content-script-accessible Chrome local store.
+Only per-account settings, up to 90 active days of aggregate counts, and temporary tab/session metadata are stored in Chrome local/session storage. A content script observes user input and scroll events on the three selected domains to provide optional page effects and count bursts. It does not read page text, messages, form values or browsing history. At expiry, Chrome supplies the allowed tab URL; only its hostname is checked in memory, and no path or query is retained or logged. Domain permissions are limited to the three supported services (including subdomains). `storage` holds settings and counts; `declarativeNetRequest` applies redirects/allowances; `alarms` expires allowances; `identity` opens Google sign-in. No remote scripts or analytics are included. Sign-in and explicit **Sync now** use HTTPS requests to Supabase Auth and its user-scoped database API. Tokens are kept in extension-origin IndexedDB rather than the content-script-accessible Chrome local store.
 
-The pause page is web-accessible on supported domains as required for extension redirects. It validates supported site keys and worker messages; only extension settings can change or delete the plan. Local exports contain settings and daily aggregate counts. Delete clears storage, redirect/allow rules, alarms and local account tokens, and turns pauses off. Exports already downloaded remain the user's files. Disabling/uninstalling can always bypass this voluntary tool. The former personal-vault key stored under `sync` is removed on opening options after this update.
+The pause page is web-accessible on supported domains as required for extension redirects. It validates supported site keys and worker messages; only extension settings can change or delete the plan. Local exports contain the signed-in account's settings and daily aggregate counts. Delete clears that account's local record, redirect/allow rules, alarms and local account tokens, and turns pauses off. Other accounts' local records remain separate. Exports already downloaded remain the user's files. Disabling/uninstalling can always bypass this voluntary tool. Older pre-account settings and counts remain unassigned until a signed-in user explicitly claims them in options; no account sees them before that choice. The former personal-vault key stored under `sync` is removed on opening options after this update.
 
 ## Checks
 
@@ -63,7 +63,7 @@ No device/browser acceptance test is claimed merely because unit tests pass.
 
 Chrome Web Store listing copy, privacy disclosure, generated images, and remaining publication gates are in [STORE-LISTING.md](STORE-LISTING.md). Store publication requires separate developer registration and review; unpacked local use does not.
 
-The Vercel build can package a downloadable extension ZIP with public Supabase project values. Set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel; the ZIP embeds them in `cloud-config.mjs`. With neither variable, the ZIP keeps account sync disabled. A partial configuration or secret key fails the build. The source tree's config stays blank. Never provide a Supabase service-role or secret key to a browser build.
+The Vercel build can package a downloadable extension ZIP with public Supabase project values. Set both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel; the ZIP embeds them in `cloud-config.mjs`. With neither variable, sign-in and all interventions remain locked. `SUPABASE_EMAIL_DELIVERY_ENABLED=true` reveals email signup and recovery only after custom SMTP is ready; it defaults to false. A partial configuration or secret key fails the build. The source tree's config stays blank. Never provide a Supabase service-role or secret key to a browser build.
 
 ### Verification recorded 2026-12-03
 
@@ -77,4 +77,4 @@ The options page, popup, and content pill passed isolated Chromium UI tests with
 
 ### Version 0.4.0 validation boundary
 
-The account UI is prepared for per-user Supabase email/password sign-in, and the old personal-vault key UI has been removed. Account controls display a disabled state while `cloud-config.mjs` has no Supabase project URL and publishable key. The options UI smoke test and unit tests pass. Real sign-in, email confirmation, cross-user isolation, token refresh, cloud deletion, and Chrome Web Store review remain release gates.
+The account UI is prepared for Google sign-in through Supabase, with existing email/password accounts as a secondary route. Public email signup and recovery stay hidden until custom SMTP is configured. Account controls display a disabled state while `cloud-config.mjs` has no Supabase project URL and publishable key. Local records are scoped by authenticated user ID and remain usable offline after prior sign-in. Real Google sign-in, account isolation against a live Supabase project, token refresh, cloud deletion, and Chrome Web Store review remain release gates.

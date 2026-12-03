@@ -2,7 +2,7 @@
  * Coordinates and DOM references are transient; only scroll-burst counts leave this script. */
 (()=>{
   let preferences={},active=false,scrolls=0,host=null,shadow=null,style=null,gesture=null;
-  let pendingTimer=0,pendingScroll=null,lastInput=0,lastScroll=0,burstOpen=false,burstTimer=0,refreshTimer=0;
+  let pendingTimer=0,pendingScroll=null,lastInput=0,lastScroll=0,burstOpen=false,burstTimer=0;
   const DELAY=350,SCALE=.6;
   async function send(type){try{const result=await chrome.runtime.sendMessage({type});if(!result?.ok)throw new Error(result?.error||'Unavailable');return result;}catch{disableLocally();return null;}}
   function own(event){return event.composedPath().includes(host);}
@@ -82,6 +82,6 @@
   },{capture:true,passive:false});
   document.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelPending();});
-  chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.config){void refresh();}else if(changes.days){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>void refresh(),100);}});
+  chrome.runtime.onMessage.addListener(message=>{if(message.type==='refresh-effects')void refresh();});
   if(document.documentElement)void refresh();else document.addEventListener('DOMContentLoaded',()=>void refresh(),{once:true});
 })();

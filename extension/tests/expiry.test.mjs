@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as core from '../core.mjs';
+import {userStorageKey} from '../account-local.mjs';
 
 // Exercise the actual worker, with only its ESM import adapted for an isolated
 // VM and a queue-drain hook appended. No production functions are reimplemented.
 const workerSource = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
 const source = workerSource.replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/core\.mjs['"];?/m, 'const {$1} = __core;')
+  .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/auth\.mjs['"];?/m, 'const {$1} = __auth;')
+  .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/account-local\.mjs['"];?/m, 'const {$1} = __accountLocal;')
   + '\n globalThis.__drain = () => queue;';
 const NOW = Date.UTC(2026, 11, 3, 12);
 const BASE = 'chrome-extension://focusramp-test/';
+const USER = '84c95279-6680-4f90-89f0-857b0a8e98b5';
 const optedIn = { ...core.DEFAULTS, enabled: true, adult: true, sites: ['youtube'] };
 const clone = value => structuredClone(value);
 
@@ -29,12 +33,13 @@ function storageArea(initial = {}) {
   };
 }
 
-async function worker({ config = optedIn, session = {}, tabs = {}, alarms = {}, sessionRules = [] } = {}) {
+async function worker({ config = optedIn, session = {}, tabs = {}, alarms = {}, sessionRules = [], userId = USER, legacy = {} } = {}) {
   let now = NOW;
-  const listeners = {}, updates = [], errors = [], alarmCreates = [];
+  let activeUser = userId;
+  const listeners = {}, updates = [], errors = [], alarmCreates = [], contentMessages = [];
   const alarmMap = new Map(Object.entries(clone(alarms)));
   const tabMap = new Map(Object.entries(clone(tabs)).map(([id, tab]) => [Number(id), tab]));
-  const local = storageArea({ config, days: {} }), sessionStorage = storageArea(session);
+  const local = storageArea({...legacy, ...(userId ? {[userStorageKey(userId)]:{config,days:{}}} : {})}), sessionStorage = storageArea(session);
   let dynamicRules = core.redirectRules(core.settings(config), BASE), rules = clone(sessionRules);
   const event = name => ({ addListener(fn) { (listeners[name] ||= []).push(fn); } });
   const chrome = {
@@ -56,6 +61,8 @@ async function worker({ config = optedIn, session = {}, tabs = {}, alarms = {}, 
     },
     tabs: {
       onRemoved: event('removed'),
+      async query() {return [...tabMap.values()].map(tab=>({id:tab.id}));},
+      async sendMessage(id,message) {contentMessages.push({id,...clone(message)});},
       async get(id) { if (!tabMap.has(id)) throw new Error('No tab with id'); return clone(tabMap.get(id)); },
       async update(id, changes) {
         if (!tabMap.has(id)) throw new Error('No tab with id');
@@ -64,12 +71,13 @@ async function worker({ config = optedIn, session = {}, tabs = {}, alarms = {}, 
     },
   };
   class Clock extends Date { static now() { return now; } }
-  const context = vm.createContext({ chrome, __core: core, Date: Clock, URL, console: { error: (...args) => errors.push(args.map(String).join(' ')) } });
+  const context = vm.createContext({ chrome, __core: core, __auth: {currentUserId: async () => activeUser}, __accountLocal: {userStorageKey}, Date: Clock, URL, console: { error: (...args) => errors.push(args.map(String).join(' ')) } });
   new vm.Script(source, { filename: 'worker.js' }).runInContext(context);
   await context.__drain();
   const api = {
-    local, session: sessionStorage, alarmMap, alarmCreates, updates, errors,
+    local, session: sessionStorage, alarmMap, alarmCreates, updates, errors, contentMessages,
     dynamicRules: () => clone(dynamicRules), sessionRules: () => clone(rules),
+    switchUser(id) { activeUser = id; },
     advance(ms) { now += ms; },
     async emit(name, payload) {
       // Chrome's one-shot alarm is no longer scheduled when its event fires.
@@ -88,7 +96,7 @@ async function worker({ config = optedIn, session = {}, tabs = {}, alarms = {}, 
 
 function allowanceFixture(extra = {}) {
   return {
-    session: { 'allow:7': { site: 'youtube', expires: NOW + 60000 }, 'attempt:7': { site: 'youtube', resolved: true, started: NOW - 10000 } },
+    session: { 'allow:7': { site: 'youtube', userId: USER, expires: NOW + 60000 }, 'attempt:7': { site: 'youtube', resolved: true, started: NOW - 10000 } },
     sessionRules: [core.allowanceRule(7, 'youtube')],
     tabs: { 7: { id: 7, url: 'https://www.youtube.com/watch?v=private-test-value' } },
     ...extra,
@@ -105,6 +113,68 @@ test('due allowance actively redirects the selected domain and removes allowance
   assert.equal(app.alarmMap.has('allow:7'), false);
   assert.deepEqual(app.sessionRules(), []);
   assert.ok(!JSON.stringify(app.session.values).includes('private-test-value'), 'destination URL must not be persisted');
+});
+
+test('signed-out extension exposes no plan, counts, or active rules', async () => {
+  const app = await worker({userId:null,legacy:{config:optedIn,days:{'2026-12-03':{attempted:8}}}});
+  const read = await app.message({type:'read'});
+  assert.equal(read.authenticated,false);
+  assert.equal(read.config.enabled,false);
+  assert.equal(Object.keys(read.days).length,0);
+  assert.deepEqual(app.dynamicRules(),[]);
+  assert.match((await app.message({type:'save',config:optedIn})).error,/Sign in/);
+});
+
+test('switching accounts keeps each local plan separate', async () => {
+  const other = '95b38d25-c7be-4559-a5be-f904e41c6761';
+  const app = await worker({tabs:{7:{id:7,url:'https://www.youtube.com/'}}});
+  assert.equal((await app.message({type:'read'})).config.enabled,true);
+  app.switchUser(other);
+  await app.message({type:'account-changed'});
+  const otherRead = await app.message({type:'read'});
+  assert.equal(otherRead.config.enabled,false);
+  assert.deepEqual(otherRead.days,{});
+  assert.deepEqual(app.dynamicRules(),[]);
+  assert.ok(app.contentMessages.some(message=>message.type==='refresh-effects'));
+  await app.message({type:'save',config:{...optedIn,sites:['reddit']}});
+  assert.deepEqual((await app.message({type:'read'})).config.sites,['reddit']);
+  app.switchUser(USER);
+  await app.message({type:'account-changed'});
+  assert.deepEqual((await app.message({type:'read'})).config.sites,['youtube']);
+});
+
+test('daily counts from one account are not returned to another', async () => {
+  const other = '95b38d25-c7be-4559-a5be-f904e41c6761';
+  const app = await worker();
+  app.local.values[userStorageKey(USER)].days = {'2026-12-03':{attempted:4}};
+  assert.equal((await app.message({type:'read'})).days['2026-12-03'].attempted,4);
+  app.switchUser(other); await app.message({type:'account-changed'});
+  assert.equal(Object.keys((await app.message({type:'read'})).days).length,0);
+  app.switchUser(USER); await app.message({type:'account-changed'});
+  assert.equal((await app.message({type:'read'})).days['2026-12-03'].attempted,4);
+});
+
+test('allowance from another account is revoked on worker start', async () => {
+  const other = '95b38d25-c7be-4559-a5be-f904e41c6761';
+  const app = await worker(allowanceFixture({userId:other}));
+  assert.equal(app.session.values['allow:7'],undefined);
+  assert.deepEqual(app.sessionRules(),[]);
+  assert.equal(app.alarmMap.has('allow:7'),false);
+});
+
+test('legacy data stays unassigned until explicit claim', async () => {
+  const legacyDays = {'2026-12-03':{attempted:3}};
+  const app = await worker({userId:null,legacy:{config:optedIn,days:legacyDays}});
+  assert.equal((await app.message({type:'legacy-status'})).available,true);
+  assert.match((await app.message({type:'claim-legacy'})).error,/Sign in/);
+  app.switchUser(USER);
+  assert.equal((await app.message({type:'read'})).config.enabled,false);
+  const claim = await app.message({type:'claim-legacy'});
+  assert.equal(claim.ok,true);
+  assert.equal(claim.config.enabled,true);
+  assert.equal(claim.days['2026-12-03'].attempted,3);
+  assert.equal(app.local.values.config,undefined);
+  assert.equal((await app.message({type:'legacy-status'})).available,false);
 });
 
 test('subdomains of the selected site expire, but hostname lookalikes do not', async () => {
@@ -159,7 +229,7 @@ test('tab removal also clears pending attempts and alarms', async () => {
 test('stale or early alarm is rearmed and cannot revoke a newer allowance', async () => {
   const app = await worker(allowanceFixture());
   app.advance(30000);
-  await app.session.set({ 'allow:7': { site: 'youtube', expires: NOW + 900000 } });
+  await app.session.set({ 'allow:7': { site: 'youtube', userId: USER, expires: NOW + 900000 } });
   await app.emit('alarm', { name: 'allow:7' });
   assert.deepEqual(app.updates, []);
   assert.equal(app.session.values['allow:7'].expires, NOW + 900000);

@@ -8,7 +8,8 @@
   "permissions": [
     "storage",
     "declarativeNetRequest",
-    "alarms"
+    "alarms",
+    "identity"
   ],
   "host_permissions": [
     "*://*.youtube.com/*",
@@ -54,5 +55,6 @@
         "*://*.reddit.com/*"
       ]
     }
-  ]
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz1fAS68mObqZVMocpBRx0xtaouF/0DjEMiimcV7HgNDaAaSREgGCK6YnHJAFJWUR9By8yZ88G0A3y9DguZbNDDz3pHmecxjJk/QrBLyQLqBr2bd3z9OhdBDE8KX01h7mHtTifD8qp5/3UJOQA2Kdqk4E/KEzIW26WrtPaQibmJJm4dX5Sq8xQe3Gy4gVz0E1qAHhfvu4qdtKeuv15R6zPHnnywhYVX0rGftpqyXYAMVr8G/oi8Sa832HkWdnuyhXU50Rn2ent88Gp9wp90YCIqQEA0UPvRM01pr9rNRIHb7rq2fefoy50rjfgja72Ys6WPzCv0Wptzm0R0BJaeKMZQIDAQAB"
 }

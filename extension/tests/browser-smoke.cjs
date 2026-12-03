@@ -13,8 +13,23 @@ const assert=require('node:assert/strict');
  try{
   const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const id=new URL(worker.url()).host;
+  const userId='84c95279-6680-4f90-89f0-857b0a8e98b5';
   const page=await context.newPage(); const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`chrome-extension://${id}/options.html`);
+  await page.locator('#account-title').filter({hasText:'Sign in'}).waitFor();
+  assert.equal(await page.locator('#plan').isVisible(),false);
+  // This is a local intervention smoke fixture, not an authentication test.
+  // Seed a prior saved session to exercise offline use without a live project.
+  await page.evaluate(async userId=>{
+    await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('focusramp-account',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('tokens');
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{const db=request.result,tx=db.transaction('tokens','readwrite');tx.objectStore('tokens').put({userId,accessToken:'fixture',refreshToken:'fixture',expiresAt:Date.now()+3600000},'current');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};
+    });
+  },userId);
+  await page.evaluate(()=>chrome.runtime.sendMessage({type:'account-changed'}));
+  await page.reload();
   await page.locator('#ramp').filter({hasText:'budget'}).waitFor();
   assert.equal(await page.locator('#enabled').isChecked(),false);
   await page.locator('#adult').check();await page.locator('#enabled').check();
@@ -38,7 +53,7 @@ const assert=require('node:assert/strict');
   await target.waitForURL('https://www.reddit.com/',{waitUntil:'commit'}).catch(error=>{if(target.url()!=='https://www.reddit.com/')throw error;});
   await target.getByRole('heading',{name:'Allowed website test fixture'}).waitFor();
   const storage=await worker.evaluate(()=>chrome.storage.local.get(null));
-  const day=Object.values(storage.days)[0];
+  const day=Object.values(storage[`user:${userId}`].days)[0];
   assert.equal(day.attempted,1);assert.equal(day.continued,1);assert.equal(day.grantedMinutes,1);
   const rules=await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules());assert.equal(rules.length,1);
   const unrelated=await context.newPage();await unrelated.goto('about:blank');
@@ -52,7 +67,7 @@ const assert=require('node:assert/strict');
   assert.equal(unrelated.url(),'about:blank','Unrelated tabs must not be redirected');
   assert.deepEqual(await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules()),[]);
   const expiredStorage=await worker.evaluate(()=>chrome.storage.local.get(null));
-  const expiredDay=Object.values(expiredStorage.days)[0];assert.equal(expiredDay.attempted,2);assert.equal(expiredDay.continued,1);
+  const expiredDay=Object.values(expiredStorage[`user:${userId}`].days)[0];assert.equal(expiredDay.attempted,2);assert.equal(expiredDay.continued,1);
   console.log('PASS real one-minute alarm redirected the existing tab back to a fresh pause without navigation.');
   const second=await context.newPage();await second.goto('https://www.instagram.com/').catch(()=>{});
   await second.waitForURL(`chrome-extension://${id}/pause.html?site=instagram`);
@@ -63,8 +78,8 @@ const assert=require('node:assert/strict');
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(extension,'tests','options-mobile.png'),fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   page.on('dialog',dialog=>dialog.accept());await page.locator('#delete').click();
-  await page.locator('#status').filter({hasText:'All local data deleted'}).waitFor();
-  assert.deepEqual(await worker.evaluate(()=>chrome.storage.local.get(null)),{});
+  await page.locator('#account-title').filter({hasText:'Sign in'}).waitFor();
+  assert.equal((await worker.evaluate(()=>chrome.storage.local.get(null)))[`user:${userId}`],undefined);
   assert.deepEqual(await worker.evaluate(()=>chrome.declarativeNetRequest.getDynamicRules()),[]);
   assert.deepEqual(await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules()),[]);
   assert.deepEqual(errors,[]);

@@ -1,6 +1,6 @@
 # Supabase account sync
 
-FocusRamp remains usable offline without an account. This directory contains the database schema for optional per-user, manual sync. The live project is **not connected** until the public project values are added and the checks below pass.
+FocusRamp web and Chrome tools require an initial online account sign-in, then keep a user-scoped cache for offline use. This directory contains the database schema for per-user, manual sync. The live project is connected through Vercel's public build values; authenticated two-account isolation and recovery still require acceptance testing.
 
 ## Set up a Free project
 
@@ -20,3 +20,7 @@ The browser/extension sends the publishable key in `apikey` and a user's access 
 - Test email confirmation on the production Vercel origin and Android/extension manual sync before claiming cross-device functionality.
 
 Supabase's built-in email provider currently has a low per-project hourly limit. A public sign-up launch needs a configured sender with sufficient capacity or a separately configured identity provider. Free plan limits and terms can change.
+
+Google is the chosen primary identity provider; follow [`GOOGLE_AUTH.md`](GOOGLE_AUTH.md). Email sign-up and recovery remain off in public builds until custom SMTP is configured. Never put an SMTP password or Google OAuth client secret in Vercel's public build variables.
+
+Optional Gemini suggestions use a separate atomic quota function in [`migrations/20261203_ai_insights_quota.sql`](migrations/20261203_ai_insights_quota.sql). Apply that migration before setting a server-only `GEMINI_API_KEY` in Vercel. The route accepts a signed-in user's numeric aggregate snapshot only after an explicit request and refuses calls if the quota function is unavailable. See [deployment](../docs/VERCEL.md) and [privacy](../docs/PRIVACY.md).

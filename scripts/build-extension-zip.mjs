@@ -7,7 +7,7 @@ const FILES = [
   'manifest.json', 'icon16.png', 'icon32.png', 'icon48.png', 'icon128.png',
   'worker.js', 'core.mjs', 'content.js', 'pause.html', 'pause.js', 'style.css',
   'popup.html', 'popup.js', 'popup.css', 'options.html', 'options.js', 'options.css',
-  'sync-ui.js', 'sync.mjs', 'auth.mjs', 'cloud-config.mjs'
+  'sync-ui.js', 'sync.mjs', 'auth.mjs', 'account-local.mjs', 'cloud-config.mjs'
 ];
 
 const CRC_TABLE = Uint32Array.from({length: 256}, (_, index) => {
@@ -22,16 +22,21 @@ function crc32(buffer) {
   return (value ^ 0xffffffff) >>> 0;
 }
 
-export function cloudConfig(urlValue = '', keyValue = '') {
+export function cloudConfig(urlValue = '', keyValue = '', emailDeliveryValue = '') {
   const url = urlValue.trim(), key = keyValue.trim();
-  if (!url && !key) return {supabaseUrl: '', publishableKey: ''};
+  if (!['', 'true', 'false'].includes(emailDeliveryValue)) throw new Error('SUPABASE_EMAIL_DELIVERY_ENABLED must be true or false.');
+  const emailDeliveryEnabled = emailDeliveryValue === 'true';
+  if (!url && !key) {
+    if (emailDeliveryEnabled) throw new Error('Email delivery cannot be enabled without Supabase configuration.');
+    return {supabaseUrl: '', publishableKey: '', emailDeliveryEnabled: false};
+  }
   if (!url || !key) throw new Error('Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, or neither.');
   let parsed;
   try { parsed = new URL(url); } catch { throw new Error('SUPABASE_URL must be a project HTTPS URL.'); }
   if (parsed.protocol !== 'https:' || !/^[a-z0-9-]+\.supabase\.co$/.test(parsed.hostname) || parsed.pathname !== '/' ||
       parsed.search || parsed.hash || parsed.username || parsed.password || parsed.port) throw new Error('SUPABASE_URL must be a project HTTPS URL.');
   if (!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(key)) throw new Error('SUPABASE_PUBLISHABLE_KEY must be a public publishable key, never a secret or service key.');
-  return {supabaseUrl: parsed.origin + '/', publishableKey: key};
+  return {supabaseUrl: parsed.origin + '/', publishableKey: key, emailDeliveryEnabled};
 }
 
 function zip(entries) {
@@ -77,8 +82,9 @@ function zip(entries) {
 }
 
 export function buildExtensionZip({source = resolve('extension'), destination = resolve('build/downloads/focusramp-extension.zip'),
-  supabaseUrl = process.env.SUPABASE_URL || '', publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || ''} = {}) {
-  const config = cloudConfig(supabaseUrl, publishableKey);
+  supabaseUrl = process.env.SUPABASE_URL || '', publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || '',
+  emailDeliveryEnabled = process.env.SUPABASE_EMAIL_DELIVERY_ENABLED || ''} = {}) {
+  const config = cloudConfig(supabaseUrl, publishableKey, emailDeliveryEnabled);
   const entries = FILES.map(name => [name, name === 'cloud-config.mjs'
     ? Buffer.from(`// Public project values only. Never place a Supabase service_role or secret key here.\nexport const CLOUD = Object.freeze(${JSON.stringify(config)});\n`)
     : readFileSync(resolve(source, name))]);

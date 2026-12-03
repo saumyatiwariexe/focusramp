@@ -1,4 +1,5 @@
 {
   "supabaseUrl": "",
-  "publishableKey": ""
+  "publishableKey": "",
+  "emailDeliveryEnabled": false
 }

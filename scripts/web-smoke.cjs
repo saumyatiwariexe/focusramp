@@ -1,3 +1,4 @@
+const {configureAuth,login}=require('./web-auth-fixture.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const path=require('node:path');const fs=require('node:fs');const assert=require('node:assert/strict');
 (async()=>{
@@ -12,10 +13,11 @@ const path=require('node:path');const fs=require('node:fs');const assert=require
  try{
   const context=await browser.newContext({viewport:{width:1440,height:1080},acceptDownloads:true});
   await context.route('https://focusramp.test/**',async route=>{const url=new URL(route.request().url());const requested=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));if(!requested.startsWith(root+path.sep))return route.fulfill({status:403,body:''});try{const body=fs.readFileSync(requested);await route.fulfill({status:200,body,contentType:({'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.svg':'image/svg+xml','.ttf':'font/ttf','.png':'image/png'})[path.extname(requested)]||'application/octet-stream'});}catch{return route.fulfill({status:404,body:''});}});
+  await configureAuth(context);
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('https://focusramp.test/app.html');
+  await page.goto('https://focusramp.test/app.html');await login(page);
   fs.mkdirSync(path.resolve('artifacts'),{recursive:true});
-  assert.equal(await page.evaluate(()=>localStorage.getItem('focusramp.web.v1')),null,'A new profile must not contain seeded activity');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1')),null,'A new profile must not contain seeded activity');
   for(const id of ['stats-total-minutes','stats-total-sessions','stats-streak','stats-active-days'])assert.equal(await page.locator(`#${id}`).innerText(),'0',`${id} must start empty`);
   await page.screenshot({path:path.resolve('artifacts/web-empty-desktop.png'),fullPage:true});
   await page.locator('#setup-plan').click();
@@ -24,14 +26,19 @@ const path=require('node:path');const fs=require('node:fs');const assert=require
   await page.locator('#exam-date').fill(exam);await page.locator('#adult-consent').check();
   await page.getByRole('button',{name:'Save my plan'}).click();
   await page.locator('#budget-value').filter({hasText:'30 min'}).waitFor();
-  await page.locator('#focus-task').fill('Revise chapter 3');await page.locator('#start-session').click();
-  const end=await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).activeSession.end);
+  await page.locator('#focus-task').fill('Revise chapter 3');await page.locator('#start-session').click();await page.locator('#end-session').waitFor({state:'visible'});
+  const end=await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1')).activeSession.end);
   await page.reload();await page.locator('#end-session').waitFor();
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).activeSession.end),end);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1')).activeSession.end),end);
   await page.locator('#end-session').click();assert.equal(await page.locator('#sessions-completed').innerText(),'0');
   await page.locator('a.nav-link[data-view=tools]').click();
+  await page.locator('#preview-grayscale').check();assert.equal(await page.locator('#sample-feed').evaluate(el=>getComputedStyle(el).filter),'grayscale(1)');
+  await page.locator('#preview-touch-delay').check();await page.locator('#preview-reaction').click();await page.locator('#preview-response').filter({hasText:'Reaction applied after 350 ms'}).waitFor();
+  await page.locator('#disable-preview-delay').click();await page.waitForFunction(()=>!document.getElementById('preview-touch-delay').checked);
+  await page.locator('#sample-feed').evaluate(el=>el.scrollTop=200);await page.waitForFunction(()=>Number(document.getElementById('preview-scroll-count').textContent)>0);
+  assert.equal(await page.locator('#stats-total-minutes').innerText(),'0');await page.locator('#reset-preview').click();assert.equal(await page.locator('#preview-scroll-count').innerText(),'0');
   await page.locator('#try-pause').click();assert.equal(await page.locator('#continue-pause').isDisabled(),true);
-  await page.locator('#leave-pause').click();assert.equal(await page.locator('#pauses-left').innerText(),'1');
+  await page.locator('#leave-pause').click();await page.waitForFunction(()=>document.getElementById('pauses-left').textContent==='1');assert.equal(await page.locator('#pauses-left').innerText(),'1');
   await page.locator('#try-pause').click();await page.waitForFunction(()=>!document.getElementById('continue-pause').disabled);
   await page.locator('#continue-pause').click();assert.equal(await page.locator('#pauses-tried').innerText(),'2');
   await page.locator('a.nav-link[data-view=today]').click();
@@ -40,9 +47,9 @@ const path=require('node:path');const fs=require('node:fs');const assert=require
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.resolve('artifacts/web-mobile.png'),fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   // Synthetic analytics live only in this isolated test profile; never in shipped files.
-  const originalState=await page.evaluate(()=>localStorage.getItem('focusramp.web.v1'));
+  const originalState=await page.evaluate(()=>localStorage.getItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1'));
   const fixtureDays=await page.evaluate(()=>{
-    const key='focusramp.web.v1',state=JSON.parse(localStorage.getItem(key)),today=new Date();
+    const key='focusramp.web.user.11111111-1111-4111-8111-111111111111.v1',state=JSON.parse(localStorage.getItem(key)),today=new Date();
     const fixtures=[{offset:2,minutes:15},{offset:1,minutes:25},{offset:0,minutes:45}].map(({offset,minutes})=>{
       const d=new Date(today);d.setDate(d.getDate()-offset);if(offset)d.setHours(12,0,0,0);else d.setTime(Date.now()-1000);
       return {day:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,minutes,time:d.getTime()};
@@ -64,7 +71,7 @@ const path=require('node:path');const fs=require('node:fs');const assert=require
   await page.screenshot({path:path.resolve('artifacts/web-stats-fixture-desktop.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.resolve('artifacts/web-stats-fixture-mobile.png'),fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  await page.evaluate(raw=>localStorage.setItem('focusramp.web.v1',raw),originalState);await page.reload();
+  await page.evaluate(raw=>localStorage.setItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1',raw),originalState);await page.reload();
   await page.locator('a.nav-link[data-view=privacy]').click();
   const downloadPromise=page.waitForEvent('download');await page.locator('#export-data').click();const download=await downloadPromise;
   const data=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.equal(data.plan.examName,'Semester finals');assert.ok(data.events.some(e=>e.type==='demo-continue'));
@@ -72,22 +79,22 @@ const path=require('node:path');const fs=require('node:fs');const assert=require
   await other.locator('#exam-name').fill('Unsaved draft');
   await page.locator('a.nav-link[data-view=tools]').click();await page.locator('#try-pause').click();await page.locator('#leave-pause').click();
   assert.equal(await other.locator('#exam-name').inputValue(),'Unsaved draft');
-  await page.evaluate(()=>{const key='focusramp.web.v1',s=JSON.parse(localStorage.getItem(key)),end=Date.now()-1000;s.activeSession={start:end-15*60000,end,minutes:15,task:'Expired timer QA'};localStorage.setItem(key,JSON.stringify(s));});
+  await page.evaluate(()=>{const key='focusramp.web.user.11111111-1111-4111-8111-111111111111.v1',s=JSON.parse(localStorage.getItem(key)),end=Date.now()-1000;s.activeSession={start:end-15*60000,end,minutes:15,task:'Expired timer QA'};localStorage.setItem(key,JSON.stringify(s));});
   await Promise.all([page.reload(),other.reload()]);
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).events.filter(e=>e.type==='session-completed').length===1);
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1')).events.filter(e=>e.type==='session-completed').length===1);
   await page.waitForTimeout(1200);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.v1')).events.filter(e=>e.type==='session-completed').length),1);
-  await page.evaluate(()=>{const key='focusramp.web.v1',s=JSON.parse(localStorage.getItem(key)),end=Date.now()+3000;s.activeSession={start:end-15*60000,end,minutes:15,task:'Deletion race QA'};localStorage.setItem(key,JSON.stringify(s));});
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1')).events.filter(e=>e.type==='session-completed').length),1);
+  await page.evaluate(()=>{const key='focusramp.web.user.11111111-1111-4111-8111-111111111111.v1',s=JSON.parse(localStorage.getItem(key)),end=Date.now()+3000;s.activeSession={start:end-15*60000,end,minutes:15,task:'Deletion race QA'};localStorage.setItem(key,JSON.stringify(s));});
   await page.reload();
   await other.locator('a.nav-link[data-view=tools]').click();await other.locator('#try-pause').click();
   await other.locator('#pause-dialog').waitFor({state:'visible'});
   await page.locator('a.nav-link[data-view=privacy]').click();
-  await page.evaluate(()=>new Promise(resolve=>{navigator.locks.request('focusramp.web.v1',()=>new Promise(release=>{window.releaseTestLock=release;resolve();}));}));
+  await page.evaluate(()=>new Promise(resolve=>{navigator.locks.request('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1',()=>new Promise(release=>{window.releaseTestLock=release;resolve();}));}));
   await page.locator('#delete-data').click();await page.locator('#confirm-delete').click();
   await page.waitForTimeout(3500);await page.evaluate(()=>window.releaseTestLock());
   await other.locator('#pause-dialog').waitFor({state:'hidden'});
   await page.waitForTimeout(1200);
-  assert.equal(await page.evaluate(()=>localStorage.getItem('focusramp.web.v1')),null);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('focusramp.web.user.11111111-1111-4111-8111-111111111111.v1')),null);
   assert.equal(await page.locator('#first-run').isVisible(),true);
   assert.deepEqual(errors,[]);
   console.log('PASS web browser: onboarding, exam ramp, timer reload/early end, demo immediate leave/10s continue, export, delete, cross-tab draft preservation, expired timer completes exactly once, queued deletion before expiry does not resurrect data and closes pending pause, desktop/mobile no overflow; no page errors.');

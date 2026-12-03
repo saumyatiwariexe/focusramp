@@ -20,12 +20,16 @@ mkdirSync(output, {recursive: true});
 cpSync(source, output, {recursive: true});
 const supabaseUrl = process.env.SUPABASE_URL || '';
 const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || '';
+const emailDeliverySetting = process.env.SUPABASE_EMAIL_DELIVERY_ENABLED || 'false';
+if (!['true','false'].includes(emailDeliverySetting)) throw new Error('SUPABASE_EMAIL_DELIVERY_ENABLED must be true or false.');
+const emailDeliveryEnabled = emailDeliverySetting === 'true';
+if (emailDeliveryEnabled && (!supabaseUrl || !publishableKey)) throw new Error('Email delivery needs a configured Supabase project.');
 if (supabaseUrl || publishableKey) {
   if (!supabaseUrl || !publishableKey) throw new Error('Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, or neither.');
   const url = new URL(supabaseUrl);
   if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname) || url.pathname !== '/' || url.search || url.hash || url.username || url.password) throw new Error('SUPABASE_URL must be a project HTTPS origin.');
   if (!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(publishableKey)) throw new Error('SUPABASE_PUBLISHABLE_KEY must be a public publishable key, never a secret key.');
-  writeFileSync(resolve(output, 'cloud-config.json'), JSON.stringify({supabaseUrl:url.origin,publishableKey}, null, 2) + '\n');
+  writeFileSync(resolve(output, 'cloud-config.json'), JSON.stringify({supabaseUrl:url.origin,publishableKey,emailDeliveryEnabled}, null, 2) + '\n');
 }
 const extension = buildExtensionZip({destination:resolve(output,'downloads/focusramp-extension.zip')});
 for (const file of ['index.html', 'privacy.html', 'robots.txt', 'sitemap.xml']) {

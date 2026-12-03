@@ -6,7 +6,7 @@ FocusRamp helps adult college students interrupt automatic scrolling and prepare
 Students aged 18+ who voluntarily want more deliberate study time. The user sets an exam date and their own budgets, previews the gradual ramp, and can leave or disable an intervention at any time.
 
 ## Platform and scope
-The first usable release is a static web planner, focus timer, and clearly labeled intervention simulation. A separate unpacked Chrome extension provides browser pause gates. An experimental native Android project investigates app-open gates; its build/device status must remain explicit. Local use requires no cloud account. Optional, manually triggered per-user Supabase sync is under development for shared plans and daily aggregates; no live backend is connected yet.
+The product is a static web planner, focus timer, and clearly labeled intervention simulation with a separate Chrome extension for browser pause gates. Web and Chrome require an initial Supabase account sign-in, then keep user-scoped local data for offline use. Manual sync uploads only the shared plan and daily aggregates. An experimental Android project investigates app-open gates; its build/device status must remain explicit. The currently downloadable Android 0.5.1 APK is local-only; login-first 0.6.0 source requires device testing before release.
 
 ## Success
 A trustworthy end-to-end experience with a reproducible demo, transparent measurements, and no paid runtime services. Product effectiveness remains unproven until a properly designed trial is completed.

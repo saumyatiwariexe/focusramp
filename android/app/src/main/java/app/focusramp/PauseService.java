@@ -41,7 +41,9 @@ public class PauseService extends AccessibilityService {
     private String shownPackage = "";
     private String foregroundPackage = "";
     private String usagePackage = "";
+    private SharedPreferences usagePrefs;
     private long usageStarted;
+    private String activeAccountId = "";
     private long gestureNumber;
     private long suppressUntil;
     private long lastSelectedActivityAt;
@@ -53,11 +55,18 @@ public class PauseService extends AccessibilityService {
     static void ownerHidden() { PauseService s=active.get(); if(s!=null) s.ownerVisible=false; }
     @Override protected void onServiceConnected() {
         active = new WeakReference<>(this); wm = (WindowManager)getSystemService(WINDOW_SERVICE);
+        activeAccountId=CloudSync.accountId(this);
         GrayscaleMode.restore(this); // Recover the user's original colors after a service restart.
         if(Build.VERSION.SDK_INT >= 33) registerReceiver(screen, new IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        String account=CloudSync.accountId(this);
+        if(!account.equals(activeAccountId)) {
+            stopUsage();rampHandler.removeCallbacksAndMessages(null);touchHandler.removeCallbacksAndMessages(null);
+            replaying=false;dismiss();hideIsland();hideTouchGate();hideGrayWash();GrayscaleMode.restore(this);
+            allowed.clear();foregroundPackage="";activeAccountId=account;
+        }
         if(event.getPackageName() == null) return;
         String name = event.getPackageName().toString();
         if(event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
@@ -99,7 +108,7 @@ public class PauseService extends AccessibilityService {
         if(!name.equals(foregroundPackage)) { stopUsage(); rampHandler.removeCallbacksAndMessages(null); touchHandler.removeCallbacksAndMessages(null); replaying=false; }
         foregroundPackage = name;
         SharedPreferences p = Plan.prefs(this);
-        if(!p.getBoolean("consent", false) || !p.getBoolean("adult", false) || LocalDate.now().toString().equals(p.getString("skipDay", ""))) { rampHandler.removeCallbacksAndMessages(null); dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); return; }
+        if(accountInactive() || !p.getBoolean("consent", false) || !p.getBoolean("adult", false) || LocalDate.now().toString().equals(p.getString("skipDay", ""))) { rampHandler.removeCallbacksAndMessages(null); dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); return; }
         if(!Plan.target(p, name)) { rampHandler.removeCallbacksAndMessages(null); dismiss(); hideIsland(); hideTouchGate(); hideGrayWash(); GrayscaleMode.restore(this); return; }
         if(overlay != null && name.equals(shownPackage)) return;
         showIsland();
@@ -121,7 +130,7 @@ public class PauseService extends AccessibilityService {
     }
     void countScroll(String name, AccessibilityEvent event) {
         SharedPreferences p = Plan.prefs(this);
-        if(overlay != null || !name.equals(foregroundPackage) || !p.getBoolean("consent", false)
+        if(accountInactive() || overlay != null || !name.equals(foregroundPackage) || !p.getBoolean("consent", false)
                 || !p.getBoolean("adult", false) || !Plan.target(p, name)
                 || LocalDate.now().toString().equals(p.getString("skipDay", ""))) return;
         long now = SystemClock.elapsedRealtime();
@@ -178,10 +187,11 @@ public class PauseService extends AccessibilityService {
     }
     boolean selectedActive() {
         SharedPreferences p=Plan.prefs(this);
-        return p.getBoolean("adult",false) && p.getBoolean("consent",false)
+        return !accountInactive() && p.getBoolean("adult",false) && p.getBoolean("consent",false)
                 && !LocalDate.now().toString().equals(p.getString("skipDay",""))
                 && Plan.target(p,foregroundPackage);
     }
+    boolean accountInactive() { return activeAccountId.isEmpty() || !activeAccountId.equals(CloudSync.accountId(this)); }
     boolean effectsAllowed() {
         return selectedActive() && overlay==null
                 && SystemClock.elapsedRealtime()<allowed.getOrDefault(foregroundPackage,0L);
@@ -311,13 +321,13 @@ public class PauseService extends AccessibilityService {
     }
     void startUsage(String name) {
         if(name.equals(usagePackage)) return;
-        stopUsage(); usagePackage = name; usageStarted = SystemClock.elapsedRealtime(); scheduleBudget(name);
+        stopUsage(); usagePackage = name; usagePrefs=Plan.prefs(this); usageStarted = SystemClock.elapsedRealtime(); scheduleBudget(name);
     }
     void stopUsage() {
         usageHandler.removeCallbacksAndMessages(null);
         if(!usagePackage.isEmpty()) {
             long elapsed = Math.max(0, SystemClock.elapsedRealtime() - usageStarted);
-            SharedPreferences p = Plan.prefs(this);
+            SharedPreferences p = usagePrefs;
             SharedPreferences.Editor edit=p.edit();
             for(DailyUsage.Segment segment:DailyUsage.split(System.currentTimeMillis(),elapsed,ZoneId.systemDefault())) {
                 String key="used."+segment.day;
@@ -325,7 +335,7 @@ public class PauseService extends AccessibilityService {
             }
             edit.apply();
         }
-        usagePackage = ""; usageStarted = 0;
+        usagePackage = ""; usagePrefs=null; usageStarted = 0;
     }
     void scheduleBudget(String name) {
         usageHandler.removeCallbacksAndMessages(null);
@@ -339,7 +349,7 @@ public class PauseService extends AccessibilityService {
         }, Math.max(1,next));
     }
     void showPause(String name) {
-        if(wm == null) return;
+        if(wm == null || accountInactive()) return;
         Log.i("FocusRampTouch","Pause gate shown");
         rampHandler.removeCallbacksAndMessages(null);
         hideTouchGate();
@@ -385,6 +395,7 @@ public class PauseService extends AccessibilityService {
     Button button(LinearLayout parent, String text) { Button b = new Button(this); boolean primary = text.equals("Leave app now"); b.setText(text); b.setTextSize(16); b.setAllCaps(false); b.setMinHeight(dp(52)); b.setTextColor(primary ? Color.WHITE : 0xff236b46); b.setBackground(shape(primary ? 0xff236b46 : 0xffe6f0e8)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,dp(52)); lp.bottomMargin=dp(12); parent.addView(b,lp); return b; }
     Button smallButton(LinearLayout parent,String text) { Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(0xff262626);b.setBackground(shape(Color.WHITE));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.rightMargin=dp(6);parent.addView(b,lp);return b; }
     void permit(String name, long duration) {
+        if(accountInactive()) { dismiss(); return; }
         Log.i("FocusRampTouch","Pause allowed");
         Plan.count(Plan.prefs(this), "continued");
         long expiry = SystemClock.elapsedRealtime() + duration;

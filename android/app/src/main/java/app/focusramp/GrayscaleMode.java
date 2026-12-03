@@ -13,13 +13,14 @@ final class GrayscaleMode {
     private static final String MODE="accessibility_display_daltonizer";
     private static final String NONE="<unset>";
     private GrayscaleMode() {}
+    private static SharedPreferences prefs(Context context) { return context.getSharedPreferences("focusramp_display",Context.MODE_PRIVATE); }
 
     static boolean available(Context context) {
         return context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS)==PackageManager.PERMISSION_GRANTED;
     }
     static boolean apply(Context context) {
         if(!available(context)) { Log.w("FocusRampGray","Development permission unavailable"); return false; }
-        SharedPreferences p=Plan.prefs(context);
+        SharedPreferences p=prefs(context);
         if(p.getBoolean("gray.active",false)) {
             String currentEnabled=Settings.Secure.getString(context.getContentResolver(),ENABLED);
             String currentMode=Settings.Secure.getString(context.getContentResolver(),MODE);
@@ -45,7 +46,12 @@ final class GrayscaleMode {
         return false;
     }
     static void restore(Context context) {
-        SharedPreferences p=Plan.prefs(context);
+        SharedPreferences p=prefs(context);
+        if(!p.getBoolean("gray.active",false)) {
+            // 0.5.1 saved its recovery state in the older unscoped preferences.
+            SharedPreferences legacy=context.getSharedPreferences("focusramp",Context.MODE_PRIVATE);
+            if(legacy.getBoolean("gray.active",false))p=legacy;
+        }
         if(!p.getBoolean("gray.active",false) || !available(context)) return;
         String enabled=Settings.Secure.getString(context.getContentResolver(),ENABLED);
         String mode=Settings.Secure.getString(context.getContentResolver(),MODE);

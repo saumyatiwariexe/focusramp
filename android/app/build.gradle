@@ -1,6 +1,11 @@
 plugins { id 'com.android.application' }
 def cloudUrl = System.getenv('SUPABASE_URL') ?: ''
 def cloudKey = System.getenv('SUPABASE_PUBLISHABLE_KEY') ?: ''
+def emailDelivery = (System.getenv('SUPABASE_EMAIL_DELIVERY_ENABLED') ?: 'false').toLowerCase()
+def googleOAuth = (System.getenv('SUPABASE_GOOGLE_OAUTH_ENABLED') ?: 'false').toLowerCase()
+if (!(emailDelivery in ['true', 'false']) || !(googleOAuth in ['true', 'false'])) {
+    throw new GradleException('SUPABASE_EMAIL_DELIVERY_ENABLED and SUPABASE_GOOGLE_OAUTH_ENABLED must be true or false.')
+}
 if ((cloudUrl || cloudKey) && (!(cloudUrl ==~ /https:\/\/[a-z0-9-]+\.supabase\.co/) || !(cloudKey ==~ /sb_publishable_[A-Za-z0-9_-]{10,}/))) {
     throw new GradleException('Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to valid public Supabase project values, or leave both blank.')
 }
@@ -12,6 +17,8 @@ android {
         applicationId 'app.focusramp'; minSdk 26; targetSdk 36; versionCode 7; versionName '0.6.0'
         buildConfigField 'String', 'SUPABASE_URL', '"' + cloudUrl + '"'
         buildConfigField 'String', 'SUPABASE_PUBLISHABLE_KEY', '"' + cloudKey + '"'
+        buildConfigField 'boolean', 'SUPABASE_EMAIL_DELIVERY_ENABLED', emailDelivery
+        buildConfigField 'boolean', 'SUPABASE_GOOGLE_OAUTH_ENABLED', googleOAuth
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

@@ -67,8 +67,40 @@ function saveable(result) {
   return {accessToken: result.access_token, refreshToken: result.refresh_token, expiresAt: Date.now() + result.expires_in * 1000, userId: result.user.id};
 }
 
+export function googleAuthorizeUrl(base, redirect) {
+  const url = new URL('/auth/v1/authorize', base);
+  url.searchParams.set('provider', 'google');
+  url.searchParams.set('redirect_to', redirect);
+  return url.href;
+}
+
+export function googleCallback(value, expected) {
+  const url = new URL(value), target = new URL(expected);
+  if (url.origin !== target.origin || url.pathname !== target.pathname) throw new Error('Google sign-in did not return to this extension.');
+  const params = new URLSearchParams(url.hash.slice(1));
+  if (params.has('error') || params.has('error_description')) throw new Error('Google sign-in was cancelled or denied.');
+  const access_token = params.get('access_token'), refresh_token = params.get('refresh_token'), expires_in = Number(params.get('expires_in'));
+  if (!access_token || !refresh_token || !Number.isFinite(expires_in) || expires_in <= 0 || params.get('token_type')?.toLowerCase() !== 'bearer') throw new Error('Google sign-in response was incomplete.');
+  return {access_token, refresh_token, expires_in};
+}
+
+export async function signInGoogle() {
+  const base = projectUrl();
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+  const redirect = chrome.identity.getRedirectURL(`focusramp/${nonce}`);
+  const result = await chrome.identity.launchWebAuthFlow({url: googleAuthorizeUrl(base, redirect), interactive: true});
+  if (!result) throw new Error('Google sign-in did not finish.');
+  const tokens = googleCallback(result, redirect);
+  const response = await fetch(`${base}/auth/v1/user`, {cache:'no-store', headers:{apikey:CLOUD.publishableKey,Authorization:`Bearer ${tokens.access_token}`}});
+  if (!response.ok) throw new Error('Google account could not be verified.');
+  const user = await response.json();
+  await writeSession(saveable({...tokens,user}));
+}
+
 export async function signUp(email, password) {
-  const result = await authRequest('signup', {email, password});
+  if (!CLOUD.emailDeliveryEnabled) throw new Error('Email account creation is unavailable until email delivery is configured. Use Google sign-in.');
+  const callback = 'https://focusramp.vercel.app/auth/callback.html';
+  const result = await authRequest(`signup?redirect_to=${encodeURIComponent(callback)}`, {email, password});
   if (result.access_token) await writeSession(saveable(result));
   return Boolean(result.access_token);
 }
@@ -79,8 +111,12 @@ export async function signIn(email, password) {
 }
 
 export async function signedIn() {
+  return Boolean(await currentUserId());
+}
+
+export async function currentUserId() {
   const session = await sessionData();
-  return Boolean(session?.userId && (session.refreshToken || (session.accessToken && session.expiresAt > Date.now())));
+  return session?.userId && (session.refreshToken || (session.accessToken && session.expiresAt > Date.now())) ? session.userId : null;
 }
 
 export async function account() {
@@ -103,7 +139,7 @@ export async function signOut() {
   const session = await sessionData();
   await writeSession(null);
   if (configured() && session?.accessToken && session.expiresAt > Date.now()) {
-    try { await authRequest(localLogoutPath(), {}, session.accessToken); } catch { /* Local sign-out succeeds offline. */ }
+    await Promise.race([authRequest(localLogoutPath(), {}, session.accessToken).catch(() => {}), new Promise(resolve => setTimeout(resolve, 500))]);
   }
 }
 

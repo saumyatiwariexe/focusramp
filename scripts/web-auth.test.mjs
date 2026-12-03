@@ -1,0 +1,12 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import {localDataKey,cachedAccount,sessionSnapshot,SESSION_KEY} from '../dist/auth.mjs';
+import {recentInsights} from '../dist/stats.mjs';
+import {previewSettings,validPreview} from '../dist/logic.mjs';
+const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
+const memory=new Map();globalThis.localStorage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
+const token=id=>'e30.'+Buffer.from(JSON.stringify({sub:id})).toString('base64url')+'.signature';
+test('account keys cannot be anonymous and two accounts cannot collide',()=>{assert.throws(()=>localDataKey(null));assert.throws(()=>localDataKey('../another'));assert.notEqual(localDataKey(a),localDataKey(b));assert.ok(!localDataKey(a).includes('focusramp.web.v1'));});
+test('offline access requires a previously verified matching identity and refresh token',()=>{memory.clear();assert.equal(cachedAccount(),null);const value={userId:a,accessToken:token(a),refreshToken:'refresh',expiresAt:0};memory.set(SESSION_KEY,JSON.stringify(value));assert.equal(cachedAccount(),null);value.verifiedAt=Date.now()-200*86400000;memory.set(SESSION_KEY,JSON.stringify(value));assert.equal(cachedAccount().userId,a);value.accessToken=token(b);memory.set(SESSION_KEY,JSON.stringify(value));assert.equal(sessionSnapshot(),null);value.accessToken=token(a);value.recovery=true;memory.set(SESSION_KEY,JSON.stringify(value));assert.equal(cachedAccount(),null);});
+test('recent insights use completed sessions and early endings, never preview events',()=>{const time=new Date(2026,11,3,12).getTime();const events=[{type:'session-completed',minutes:25,time},{type:'session-ended',time},{type:'demo-continue',minutes:50,time}];const stats=recentInsights(events,'2026-12-03');assert.equal(stats.minutes,25);assert.equal(stats.ended,1);assert.equal(stats.completionRate,50);assert.equal(stats.averageActiveDay,25);assert.equal(stats.bestDay.date,'2026-12-03');assert.equal(recentInsights([],'2026-12-03').completionRate,null);});
+test('old plans retain safe preview defaults and malformed controls fail validation',()=>{assert.deepEqual(previewSettings(null),{touchDelay:false,grayscale:false,scrollCounting:true});assert.ok(validPreview(undefined));assert.ok(!validPreview({touchDelay:'true',grayscale:false,scrollCounting:true}));});

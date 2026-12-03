@@ -1,18 +1,22 @@
-import {account, configured, signIn, signOut, signUp, signedIn} from './auth.mjs';
+import {account, configured, signIn, signInGoogle, signOut, signUp, signedIn} from './auth.mjs';
+import {CLOUD} from './cloud-config.mjs';
 import {cloudSummary, deleteRecords, listRecords, putRecord} from './sync.mjs';
 
 const section = document.createElement('section');
 section.className = 'panel sync-panel';
-section.innerHTML = `<div class="panel-heading"><div><p class="eyebrow">OPTIONAL ACCOUNT</p><h2>One view across devices</h2></div></div>
-  <p>Create your private FocusRamp account, then press <b>Sync now</b> to share your exam guide and daily totals. Local history still works offline.</p>
+section.innerHTML = `<div class="panel-heading"><div><p class="eyebrow">YOUR ACCOUNT</p><h2 id="account-title">Sign in to use FocusRamp</h2></div></div>
+  <p>Sign in once to open your personal plan and history on this browser. After that, your saved local plan still works offline. Press <b>Sync now</b> when you want to share daily totals across devices.</p>
+  <div class="actions"><button id="sync-google" type="button">Continue with Google</button></div>
+  <p class="note" id="email-label">Already have an email account? Sign in below.</p>
   <div class="sync-fields"><label>Email<input id="sync-email" type="email" autocomplete="email" placeholder="you@example.com"></label><label>Password<input id="sync-password" type="password" autocomplete="current-password" minlength="6" placeholder="Your account password"></label></div>
-  <div class="actions"><button id="sync-signin" type="button">Sign in</button><button id="sync-signup" class="secondary" type="button">Create account</button><button id="sync-now" type="button">Sync now</button><button id="sync-signout" class="secondary" type="button">Sign out here</button></div>
+  <div class="actions"><button id="sync-signin" class="secondary" type="button">Sign in with email</button><button id="sync-signup" class="secondary" type="button">Create email account</button><a id="sync-recover" class="secondary" href="https://focusramp.vercel.app/app.html" target="_blank" rel="noopener noreferrer">Forgot password?</a><button id="sync-now" type="button">Sync now</button><button id="sync-signout" class="secondary" type="button">Sign out here</button></div>
   <p id="sync-status" role="status"></p>
+  <div id="legacy-claim" hidden><p>An older unassigned local plan is available on this browser. Claim it only if it is yours; its settings and counts will move into this account.</p><button id="claim-legacy" class="secondary" type="button">Claim older local data</button></div>
   <div id="sync-totals" class="sync-totals" hidden><div><strong id="sync-web">—</strong><span>web focus min</span></div><div><strong id="sync-browser">—</strong><span>browser scrolls</span></div><div><strong id="sync-phone">—</strong><span>Android scrolls</span></div></div>
   <button id="sync-use-plan" class="secondary" type="button" hidden>Use cloud exam plan in this extension</button>
   <div class="actions"><button id="sync-delete" class="secondary" type="button">Delete my cloud data</button></div>
   <p class="note">Sync is manual. The cloud keeps aggregate counts, not page contents, messages, searches, or full URLs. Signing out removes tokens from this browser; deleting cloud data does not erase your local history. <a href="https://focusramp.vercel.app/privacy.html" target="_blank" rel="noopener noreferrer">Privacy details</a>.</p>`;
-document.querySelector('.history-panel').before(section);
+document.querySelector('.intro').before(section);
 
 const $ = id => document.getElementById(id);
 let latest = [];
@@ -22,11 +26,12 @@ const format = (present, value) => present ? value.toLocaleString() : '—';
 // The previous prototype saved a single-owner vault key in Chrome local storage.
 if ((await chrome.storage.local.get('sync')).sync) await chrome.storage.local.remove('sync');
 
-async function deviceId() {
-  let id = (await chrome.storage.local.get('syncDeviceId')).syncDeviceId;
+async function deviceId(userId) {
+  const key = `syncDeviceId:${userId}`;
+  let id = (await chrome.storage.local.get(key))[key];
   if (!/^[a-f0-9]{32}$/.test(id || '')) {
     id = crypto.randomUUID().replaceAll('-', '');
-    await chrome.storage.local.set({syncDeviceId: id});
+    await chrome.storage.local.set({[key]: id});
   }
   return id;
 }
@@ -49,12 +54,28 @@ function display(items) {
 }
 
 async function refresh() {
-  const ready = configured(), active = ready && await signedIn();
+  const ready = configured(), active = await signedIn();
+  document.querySelector('.settings').dataset.account = active ? 'signed-in' : 'signed-out';
+  if (active) document.querySelector('.history-panel').after(section);
+  else document.querySelector('.intro').before(section);
+  $('account-title').textContent = active ? 'Your FocusRamp account' : 'Sign in to use FocusRamp';
+  section.querySelector('.sync-fields').hidden = active;
+  $('sync-google').hidden = active;
+  $('email-label').hidden = active;
+  $('sync-signin').hidden = active;
+  $('sync-signup').hidden = active || !CLOUD.emailDeliveryEnabled;
+  $('sync-recover').hidden = active || !CLOUD.emailDeliveryEnabled;
+  for (const id of ['sync-now','sync-signout','sync-delete']) $(id).hidden = !active;
+  $('sync-now').disabled = !ready || !active;
+  $('sync-delete').disabled = !ready || !active;
+  $('sync-signout').disabled = !active;
   for (const id of ['sync-email','sync-password','sync-signin','sync-signup']) $(id).disabled = !ready || active;
-  for (const id of ['sync-now','sync-signout','sync-delete']) $(id).disabled = !active;
-  if (!ready) status('Account sync is not connected in this build yet. Your local plan and history still work.');
-  else if (!active) status('Sign in or create an account when you want to sync. Nothing uploads automatically.');
-  else status('Signed in. Press Sync now to upload your daily totals.');
+  $('sync-google').disabled = !ready || active;
+  $('legacy-claim').hidden = !active || !(await chrome.runtime.sendMessage({type:'legacy-status'})).available;
+  if (active && !ready) status('Your saved local plan works offline. Cloud sync is unavailable in this build.');
+  else if (!ready) status('Sign-in is not connected in this build yet. Configure the public Supabase project to use FocusRamp.');
+  else if (!active) status('');
+  else status('Signed in. Your saved plan works offline; press Sync now to share totals.');
 }
 
 function credentials() {
@@ -72,23 +93,30 @@ async function authAction(action) {
       const active = await signUp(email, password);
       $('sync-password').value = '';
       await refresh();
-      status(active ? 'Account created. Press Sync now when you want to upload.' : 'Check your email to confirm your account, then sign in.');
+      if (active) { await chrome.runtime.sendMessage({type:'account-changed'}); location.reload(); }
+      else status('Check your email to confirm your account, then return here and sign in.');
     } else {
       await signIn(email, password);
       $('sync-password').value = '';
-      await refresh();
+      await chrome.runtime.sendMessage({type:'account-changed'});
+      location.reload();
     }
   } catch (error) {status(error.message); await refreshButtons();}
 }
 
 async function refreshButtons() {
-  const ready = configured(), active = ready && await signedIn();
+  const ready = configured(), active = await signedIn();
   $('sync-signin').disabled = !ready || active;
   $('sync-signup').disabled = !ready || active;
 }
 
 $('sync-signin').addEventListener('click', () => authAction('signin'));
 $('sync-signup').addEventListener('click', () => authAction('signup'));
+$('sync-google').addEventListener('click', async () => {
+  $('sync-google').disabled = true; status('Opening Google sign-in…');
+  try { await signInGoogle(); await chrome.runtime.sendMessage({type:'account-changed'}); location.reload(); }
+  catch (error) { status(error.message); $('sync-google').disabled = !configured(); }
+});
 
 $('sync-now').addEventListener('click', async () => {
   const button = $('sync-now'); button.disabled = true; status('Syncing your account…');
@@ -102,7 +130,7 @@ $('sync-now').addEventListener('click', async () => {
       const plan = {examName: '', examDate: config.examDate, baseBudget: config.baseBudget, minBudget: config.minBudget, rampEnabled: config.rampEnabled, adult: true};
       await putRecord(user, 'plan', {plan});
     }
-    const id = await deviceId();
+    const id = await deviceId(user.userId);
     const settings = {rampEnabled: config.rampEnabled, examDate: config.examDate, baseBudget: config.baseBudget, minBudget: config.minBudget, sites: config.sites, touchDelay: config.touchDelay, slowScroll: config.slowScroll, grayscale: config.grayscale, scrollCounting: config.scrollCounting};
     const payload = {schema: 1, deviceId: id, updatedAt: Date.now(), data: {settings, days: dailyTotals(days)}};
     const previous = latest.find(item => item.key === `source#extension#${id}`);
@@ -110,7 +138,7 @@ $('sync-now').addEventListener('click', async () => {
     latest = await listRecords(user);
     display(latest);
     status('Sync complete. Local history remains in this browser.');
-  } catch (error) { status(`Sync did not complete: ${error.message}`); }
+  } catch (error) { if (!await signedIn()) { await chrome.runtime.sendMessage({type:'account-changed'}); location.reload(); } else status(`Sync did not complete: ${error.message}`); }
   finally { button.disabled = false; }
 });
 
@@ -128,8 +156,16 @@ $('sync-use-plan').addEventListener('click', async () => {
 });
 
 $('sync-signout').addEventListener('click', async () => {
-  try { await signOut(); latest = []; $('sync-totals').hidden = true; $('sync-use-plan').hidden = true; await refresh(); }
+  document.querySelector('.settings').dataset.account = 'signed-out';
+  try { await signOut(); await chrome.runtime.sendMessage({type:'account-changed'}); location.reload(); }
   catch (error) { status(error.message); }
+});
+
+$('claim-legacy').addEventListener('click', async () => {
+  if (!confirm('Move the older local plan and history into this account? Only do this if the data is yours.')) return;
+  const result = await chrome.runtime.sendMessage({type:'claim-legacy'});
+  if (result.ok) location.reload();
+  else status(result.error || 'Older data could not be claimed.');
 });
 
 $('sync-delete').addEventListener('click', async () => {

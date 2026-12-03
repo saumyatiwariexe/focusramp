@@ -8,6 +8,15 @@ $project = $PSScriptRoot
 $output = Join-Path $project 'app/build/sdk-local'
 $cloudUrl = [string]$env:SUPABASE_URL
 $cloudKey = [string]$env:SUPABASE_PUBLISHABLE_KEY
+$emailDelivery = [string]$env:SUPABASE_EMAIL_DELIVERY_ENABLED
+$googleOAuth = [string]$env:SUPABASE_GOOGLE_OAUTH_ENABLED
+if ($emailDelivery -eq '') { $emailDelivery = 'false' }
+if ($googleOAuth -eq '') { $googleOAuth = 'false' }
+$emailDelivery = $emailDelivery.ToLowerInvariant()
+$googleOAuth = $googleOAuth.ToLowerInvariant()
+if ($emailDelivery -notin @('true','false') -or $googleOAuth -notin @('true','false')) {
+    throw 'SUPABASE_EMAIL_DELIVERY_ENABLED and SUPABASE_GOOGLE_OAUTH_ENABLED must be true or false.'
+}
 if (($cloudUrl -ne '' -or $cloudKey -ne '') -and
     ($cloudUrl -cnotmatch '^https://[a-z0-9-]+\.supabase\.co$' -or $cloudKey -cnotmatch '^sb_publishable_[A-Za-z0-9_-]{10,}$')) {
     throw 'Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to valid public Supabase project values, or leave both blank.'
@@ -21,7 +30,7 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 New-Item -ItemType Directory -Force "$output/classes", "$output/dex", "$output/generated" | Out-Null
 $configDir = Join-Path $output 'generated/app/focusramp'
 New-Item -ItemType Directory -Force $configDir | Out-Null
-$buildConfig = "package app.focusramp;`npublic final class BuildConfig {`n  public static final String SUPABASE_URL = `"$cloudUrl`";`n  public static final String SUPABASE_PUBLISHABLE_KEY = `"$cloudKey`";`n}`n"
+$buildConfig = "package app.focusramp;`npublic final class BuildConfig {`n  public static final String SUPABASE_URL = `"$cloudUrl`";`n  public static final String SUPABASE_PUBLISHABLE_KEY = `"$cloudKey`";`n  public static final boolean SUPABASE_EMAIL_DELIVERY_ENABLED = $emailDelivery;`n  public static final boolean SUPABASE_GOOGLE_OAUTH_ENABLED = $googleOAuth;`n}`n"
 [System.IO.File]::WriteAllText((Join-Path $configDir 'BuildConfig.java'), $buildConfig, [System.Text.UTF8Encoding]::new($false))
 Invoke-Checked "$buildTools/aapt2.exe" @('compile', '--dir', "$project/app/src/main/res", '-o', "$output/resources.zip")
 [xml]$manifest = Get-Content "$project/app/src/main/AndroidManifest.xml"

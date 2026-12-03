@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.net.Uri;
 import android.view.*;
 import android.widget.*;
 import java.time.LocalDate;
@@ -25,8 +26,15 @@ public class MainActivity extends Activity {
     final List<CheckBox> targets=new ArrayList<>();
     final List<String> targetPackages=new ArrayList<>();
     int page=0;
-    @Override public void onCreate(Bundle b) { super.onCreate(b); p=Plan.prefs(this); }
-    @Override protected void onResume() { super.onResume(); GrayscaleMode.restore(this); PauseService.dismissActive(); render(); }
+    @Override public void onCreate(Bundle b) { super.onCreate(b); p=Plan.prefs(this); handleAuthIntent(getIntent()); }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handleAuthIntent(intent); }
+    void handleAuthIntent(Intent intent) {
+        Uri link=intent==null?null:intent.getData();
+        if(link==null || !OAuthFlow.isCallback(link.toString()))return;
+        setIntent(new Intent(this,MainActivity.class)); // Never process a one-time code twice on resume.
+        cloudTask(()->CloudSync.completeGoogle(getApplicationContext(),link.toString()),true);
+    }
+    @Override protected void onResume() { super.onResume(); GrayscaleMode.restore(this); PauseService.dismissActive(); CloudSync.removeLegacyVault(this); p=Plan.prefs(this); render(); }
     @Override protected void onPause() { PauseService.ownerHidden(); super.onPause(); }
     int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
     GradientDrawable shape(int fill,int radius,int border) {
@@ -59,6 +67,7 @@ public class MainActivity extends Activity {
         b.setOnClickListener(click); return b;
     }
     void render() {
+        p=Plan.prefs(this);
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout screen=column(); screen.setBackgroundColor(BG); setContentView(screen);
@@ -77,14 +86,39 @@ public class MainActivity extends Activity {
         TextView brandName=text(brand,"FocusRamp",17,INK,true); LinearLayout.LayoutParams brandLp=new LinearLayout.LayoutParams(0,-2,1);brandLp.leftMargin=dp(10);brandName.setLayoutParams(brandLp);
         text(brand,LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM")),13,MUTED,false);
         gap(header,12);
-        text(header,page==0?"Today":page==1?"Activity":"Your plan",30,INK,true);
+        text(header,!CloudSync.signedIn(this)?"Your account":page==0?"Today":page==1?"Activity":"Your plan",30,INK,true);
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        if(!CloudSync.signedIn(this)) { renderAccount(); return; }
         if(page==0)renderToday(); else if(page==1)renderActivity(); else renderSetup();
         LinearLayout nav=new LinearLayout(this); nav.setBackgroundColor(Color.WHITE); nav.setPadding(dp(10),dp(5),dp(10),dp(4));
         screen.addView(nav,new LinearLayout.LayoutParams(-1,dp(70)));
         tab(nav,"Today",R.drawable.ic_home,page==0,()->{page=0;render();});
         tab(nav,"Activity",R.drawable.ic_activity,page==1,()->{page=1;render();});
         tab(nav,"Plan",R.drawable.ic_plan,page==2,()->{page=2;render();});
+    }
+    void renderAccount() {
+        LinearLayout box=card();text(box,"Sign in to begin",22,INK,true);gap(box,7);
+        text(box,"Your plan and counts stay on this phone. After your first sign-in, FocusRamp continues working offline and syncs only when you ask.",14,MUTED,false);
+        if(!CloudSync.configured()) {
+            gap(box,12);text(box,"Account sign-in is not configured in this build yet. Update the app when account access is available.",14,MUTED,false);
+            return;
+        }
+        if(CloudSync.googleEnabled())button(box,"Continue with Google",true,v->{try{
+            String url=CloudSync.beginGoogle(this);
+            Intent browser=new Intent(Intent.ACTION_VIEW,Uri.parse(url));browser.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(browser);
+        }catch(Exception error){Toast.makeText(this,"Google sign-in could not start: "+error.getMessage(),Toast.LENGTH_LONG).show();}});
+        else text(box,"Google sign-in is being configured for this Android build.",13,MUTED,false);
+        gap(box,12);
+        text(box,"Already have an email account?",14,INK,true);
+        EditText address=field(box,"Email","",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText password=field(box,"Password","",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        button(box,"Sign in with email",false,v->{String e=address.getText().toString(),secret=password.getText().toString();password.setText("");cloudTask(()->CloudSync.signIn(getApplicationContext(),e,secret),true);});
+        if(CloudSync.emailDeliveryEnabled()) {
+            button(box,"Create email account",false,v->{String e=address.getText().toString(),secret=password.getText().toString();password.setText("");cloudTask(()->CloudSync.signUp(getApplicationContext(),e,secret),true);});
+            button(box,"Forgot password?",false,v->{String e=address.getText().toString();cloudTask(()->CloudSync.recover(e),false);});
+            gap(box,8);text(box,"Check your email for confirmation or password reset links.",13,MUTED,false);
+        }
     }
     void tab(LinearLayout box,String s,int iconRes,boolean active,Runnable click) {
         LinearLayout tab=column();tab.setGravity(Gravity.CENTER);tab.setContentDescription(s+" tab"+(active?", selected":""));
@@ -264,34 +298,29 @@ public class MainActivity extends Activity {
         renderCloud();
     }
     void renderCloud() {
-        CloudSync.removeLegacyVault(p);
         LinearLayout cloud=card();text(cloud,"Cloud sync",19,INK,true);gap(cloud,8);
         text(cloud,"Optional. Each person has a private account. Sync uploads your plan and recent daily totals only when you press Sync now. Local features work offline.",14,MUTED,false);
-        if(!CloudSync.configured()) {
-            gap(cloud,8);text(cloud,"Cloud sign-in will be available after the Supabase project is configured for this build.",14,MUTED,false);
-            return;
-        }
-        if(!CloudSync.signedIn(p)) {
-            gap(cloud,10);
-            EditText address=field(cloud,"Email","",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-            EditText password=field(cloud,"Password","",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            text(cloud,"Your password is sent over HTTPS for sign-in and is never stored in the app.",13,MUTED,false);
-            button(cloud,"Sign in",true,v->{String e=address.getText().toString(),secret=password.getText().toString();password.setText("");cloudTask(()->CloudSync.signIn(getApplicationContext(),e,secret),true);});
-            button(cloud,"Create account",false,v->{String e=address.getText().toString(),secret=password.getText().toString();password.setText("");cloudTask(()->CloudSync.signUp(getApplicationContext(),e,secret),true);});
-            return;
-        }
-        gap(cloud,8);text(cloud,"Signed in as "+CloudSync.email(p),14,INK,true);
+        gap(cloud,8);text(cloud,"Signed in as "+CloudSync.email(CloudSync.authPrefs(this)),14,INK,true);
         button(cloud,"Sync now",true,v->cloudTask(()->CloudSync.sync(getApplicationContext()),false));
         button(cloud,"Use cloud exam guide",false,v->cloudTask(()->CloudSync.useCloudPlan(getApplicationContext()),true));
-        button(cloud,"Sign out on this phone",false,v->cloudTask(()->CloudSync.signOut(getApplicationContext()),true));
+        button(cloud,"Sign out on this phone",false,v->{PauseService.dismissActive();GrayscaleMode.restore(this);cloudTask(()->CloudSync.signOut(getApplicationContext()),true);});
         button(cloud,"Delete my uploaded records",false,v->new AlertDialog.Builder(this)
                 .setTitle("Delete your uploaded records?")
                 .setMessage("This removes your FocusRamp cloud records across devices. Your account and this phone's local history remain.")
                 .setNegativeButton("Keep records",null)
                 .setPositiveButton("Delete records",(dialog,which)->cloudTask(()->CloudSync.deleteCloud(getApplicationContext()),false)).show());
+        if(Plan.legacyAvailable(this)) {
+            LinearLayout previous=card();text(previous,"Previous phone data",19,INK,true);gap(previous,8);
+            text(previous,"An older FocusRamp version left local plan and count data on this phone. Choose whether to copy it into this account. This can be done once, and the original data stays on the phone.",14,MUTED,false);
+            button(previous,"Import previous phone data",false,v->new AlertDialog.Builder(this)
+                    .setTitle("Import previous phone data?")
+                    .setMessage("Copies the older local plan and counts into this account. Existing values with the same names will be replaced.")
+                    .setNegativeButton("Not now",null)
+                    .setPositiveButton("Import",(dialog,which)->{try{Plan.importLegacy(this);p=Plan.prefs(this);render();Toast.makeText(this,"Previous phone data imported",Toast.LENGTH_LONG).show();}catch(Exception error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}}).show());
+        }
     }
     interface CloudAction { String run() throws Exception; }
-    void cloudTask(CloudAction action,boolean rerender) {Toast.makeText(this,"Connecting to your account…",Toast.LENGTH_SHORT).show();new Thread(()->{try{String message=action.run();runOnUiThread(()->{Toast.makeText(this,message,Toast.LENGTH_LONG).show();if(rerender)render();});}catch(Exception error){runOnUiThread(()->Toast.makeText(this,"Cloud action did not complete: "+error.getMessage(),Toast.LENGTH_LONG).show());}},"FocusRamp cloud sync").start();}
+    void cloudTask(CloudAction action,boolean rerender) {Toast.makeText(this,"Connecting to your account…",Toast.LENGTH_SHORT).show();new Thread(()->{try{String message=action.run();runOnUiThread(()->{Toast.makeText(this,message,Toast.LENGTH_LONG).show();if(rerender)render();});}catch(Exception error){runOnUiThread(()->{if(!CloudSync.signedIn(this)){PauseService.dismissActive();GrayscaleMode.restore(this);render();}Toast.makeText(this,"Cloud action did not complete: "+error.getMessage(),Toast.LENGTH_LONG).show();});}},"FocusRamp cloud sync").start();}
     boolean save() {
         try {
             LocalDate.parse(exam.getText().toString().trim()); int b=Integer.parseInt(base.getText().toString()),f=Integer.parseInt(floor.getText().toString());

@@ -9,6 +9,7 @@ import java.net.HttpURLConnection;
 import java.net.URLEncoder;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Map;
@@ -27,16 +28,26 @@ final class CloudSync {
         CloudHttpException(int status,String message){super(message);this.status=status;}
     }
     private CloudSync() {}
+    static SharedPreferences authPrefs(Context context) { return context.getSharedPreferences("focusramp_auth",Context.MODE_PRIVATE); }
+    static String accountId(Context context) {
+        SharedPreferences p=authPrefs(context);
+        return signedIn(p)?p.getString("sync.user",""):"";
+    }
+    static boolean signedIn(Context context) { return signedIn(authPrefs(context)); }
 
     static boolean configured() {
         return SUPABASE_URL.matches("https://[a-z0-9-]+\\.supabase\\.co")
                 && PUBLISHABLE_KEY.matches("sb_publishable_[A-Za-z0-9_-]{10,}");
     }
-    static void removeLegacyVault(SharedPreferences p) {
+    static boolean emailDeliveryEnabled() { return configured() && BuildConfig.SUPABASE_EMAIL_DELIVERY_ENABLED; }
+    static boolean googleEnabled() { return configured() && BuildConfig.SUPABASE_GOOGLE_OAUTH_ENABLED; }
+    static void removeLegacyVault(Context context) {
+        SharedPreferences p=context.getSharedPreferences("focusramp",Context.MODE_PRIVATE);
         if(p.contains("sync.url")||p.contains("sync.key"))p.edit().remove("sync.url").remove("sync.key").apply();
     }
     static String email(SharedPreferences p) { return p.getString("sync.email", ""); }
-    static boolean signedIn(SharedPreferences p) { return !p.getString("sync.refresh", "").isEmpty() && !p.getString("sync.user", "").isEmpty(); }
+    static boolean signedIn(SharedPreferences p) { return !p.getString("sync.refresh", "").isEmpty()
+            && AccountScope.valid(p.getString("sync.user", "")); }
     private static void requireConfig() {
         if (!configured()) throw new IllegalStateException("Cloud sync is not configured in this build yet.");
     }
@@ -88,11 +99,20 @@ final class CloudSync {
         if(password.length()<6)throw new IllegalArgumentException("Password must have at least 6 characters.");
         JSONObject result=new JSONObject();result.put("email",normalized);result.put("password",password);return result;
     }
+    static String recover(String email) throws Exception {
+        if(!emailDeliveryEnabled())throw new IllegalStateException("Password recovery is not available until email delivery is configured.");
+        String normalized=email.trim();
+        if(normalized.length()>254 || !normalized.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))
+            throw new IllegalArgumentException("Enter your email address first.");
+        JSONObject body=new JSONObject();body.put("email",normalized);
+        auth("recover?redirect_to="+URLEncoder.encode("https://focusramp.vercel.app/auth/callback.html","UTF-8"),body);
+        return "If that account exists, a reset link is on its way. Check your email.";
+    }
     private static void storeSession(SharedPreferences p,JSONObject response,String fallbackEmail) throws Exception {
         String access=response.optString("access_token"),refresh=response.optString("refresh_token");
         JSONObject user=response.optJSONObject("user");
         String id=user==null?p.getString("sync.user",""):user.optString("id");
-        if(access.isEmpty()||refresh.isEmpty()||!id.matches("[a-fA-F0-9-]{36}"))
+        if(access.isEmpty()||refresh.isEmpty()||!AccountScope.valid(id))
             throw new IllegalStateException("Sign-in did not return a complete session.");
         String address=user==null?fallbackEmail:user.optString("email",fallbackEmail);
         long expires=Math.max(60,response.optLong("expires_in",3600));
@@ -100,23 +120,59 @@ final class CloudSync {
                 .putString("sync.user",id).putString("sync.email",address)
                 .putLong("sync.expires",System.currentTimeMillis()+expires*1000L).apply();
     }
-    static String signUp(Context context,String email,String password) throws Exception {
+    static synchronized String signUp(Context context,String email,String password) throws Exception {
+        if(!emailDeliveryEnabled())throw new IllegalStateException("Email account creation is not available yet. Use Google sign-in.");
         JSONObject result=auth("signup",credentials(email,password));
         if(result.optString("access_token").isEmpty())return "Account created. Check your email to confirm it, then sign in.";
-        storeSession(Plan.prefs(context),result,email.trim());
+        storeSession(authPrefs(context),result,email.trim());
         return "Signed in as "+email.trim()+".";
     }
-    static String signIn(Context context,String email,String password) throws Exception {
+    static synchronized String signIn(Context context,String email,String password) throws Exception {
         JSONObject result=auth("token?grant_type=password",credentials(email,password));
-        storeSession(Plan.prefs(context),result,email.trim());
+        storeSession(authPrefs(context),result,email.trim());
         return "Signed in as "+email.trim()+".";
+    }
+    static synchronized String beginGoogle(Context context) throws Exception {
+        if(!googleEnabled())throw new IllegalStateException("Google sign-in is not configured in this build yet.");
+        OAuthFlow flow=OAuthFlow.create(SUPABASE_URL,new SecureRandom());
+        boolean saved=authPrefs(context).edit().putString("oauth.state",flow.state)
+                .putString("oauth.verifier",flow.verifier)
+                .putLong("oauth.started",System.currentTimeMillis()).commit();
+        if(!saved)throw new IllegalStateException("Could not start secure sign-in on this phone.");
+        return flow.authorizeUrl;
+    }
+    private static void clearPending(SharedPreferences p) {
+        p.edit().remove("oauth.state").remove("oauth.verifier").remove("oauth.started").apply();
+    }
+    static synchronized String completeGoogle(Context context,String callback) throws Exception {
+        if(!googleEnabled())throw new IllegalStateException("Google sign-in is not configured in this build yet.");
+        SharedPreferences p=authPrefs(context);
+        String state=p.getString("oauth.state",""),verifier=p.getString("oauth.verifier","");
+        long age=System.currentTimeMillis()-p.getLong("oauth.started",0);
+        String code=OAuthFlow.code(callback,state);
+        if(age<0||age>OAuthFlow.MAX_AGE_MS||verifier.length()!=43||code==null){
+            clearPending(p);throw new IllegalStateException("Google sign-in could not finish. Try again.");
+        }
+        JSONObject body=new JSONObject();body.put("auth_code",code);body.put("code_verifier",verifier);
+        try {
+            JSONObject result=auth("token?grant_type=pkce",body);
+            storeSession(p,result,"");
+            return "Signed in with Google.";
+        } finally { clearPending(p); }
     }
     private static synchronized String accessToken(SharedPreferences p) throws Exception {
         if(!signedIn(p))throw new IllegalStateException("Sign in to sync this phone.");
         if(System.currentTimeMillis()<p.getLong("sync.expires",0)-60_000L && !p.getString("sync.access","").isEmpty())
             return p.getString("sync.access","");
         JSONObject body=new JSONObject();body.put("refresh_token",p.getString("sync.refresh",""));
-        try {storeSession(p,auth("token?grant_type=refresh_token",body),p.getString("sync.email",""));}
+        try {
+            JSONObject refreshed=auth("token?grant_type=refresh_token",body);
+            JSONObject user=refreshed.optJSONObject("user");
+            if(user!=null && !p.getString("sync.user","").equalsIgnoreCase(user.optString("id"))) {
+                clearSession(p);throw new IllegalStateException("Account changed. Sign in again.");
+            }
+            storeSession(p,refreshed,p.getString("sync.email",""));
+        }
         catch(CloudHttpException error){
             if(error.status==400||error.status==401||error.status==403){clearSession(p);throw new IllegalStateException("Session expired. Sign in again.");}
             throw error;
@@ -124,12 +180,13 @@ final class CloudSync {
         return p.getString("sync.access","");
     }
     private static void clearSession(SharedPreferences p) {
+        clearPending(p);
         p.edit().remove("sync.access").remove("sync.refresh").remove("sync.user")
                 .remove("sync.email").remove("sync.expires")
                 .remove("sync.url").remove("sync.key").apply();
     }
-    static String signOut(Context context) {
-        SharedPreferences p=Plan.prefs(context);
+    static synchronized String signOut(Context context) {
+        SharedPreferences p=authPrefs(context);
         // Remove the local session first. The remote refresh token expires even if offline logout fails.
         String token=p.getString("sync.access","");
         clearSession(p);
@@ -202,13 +259,13 @@ final class CloudSync {
         }
         return days;
     }
-    static String sync(Context context) throws Exception {
-        SharedPreferences p=Plan.prefs(context);JSONArray rows=records(p);
+    static synchronized String sync(Context context) throws Exception {
+        SharedPreferences p=Plan.prefs(context),auth=authPrefs(context);JSONArray rows=records(auth);
         if(find(rows,"plan")==null && p.getBoolean("adult",false) && p.getInt("base",60)<=240){
             JSONObject shared=new JSONObject();shared.put("examName","");shared.put("examDate",p.getString("exam",""));
             shared.put("baseBudget",p.getInt("base",60));shared.put("minBudget",p.getInt("floor",20));
             shared.put("rampEnabled",p.getBoolean("ramp",true));shared.put("adult",true);
-            JSONObject value=new JSONObject();value.put("plan",shared);putRecord(p,"plan",value,0);
+            JSONObject value=new JSONObject();value.put("plan",shared);putRecord(auth,"plan",value,0);
         }
         String id=deviceId(p),key="source#android#"+id;
         JSONObject existing=find(rows,key),payload=new JSONObject();
@@ -218,11 +275,11 @@ final class CloudSync {
             String oldest=null;for(java.util.Iterator<String> it=history.keys();it.hasNext();){String day=it.next();if(oldest==null||day.compareTo(oldest)<0)oldest=day;}
             history.remove(oldest);
         }
-        putRecord(p,key,payload,existing==null?0:existing.optLong("revision",0));
+        putRecord(auth,key,payload,existing==null?0:existing.optLong("revision",0));
         return "Sync complete. Recent Android totals are in your dashboard.";
     }
-    static String useCloudPlan(Context context) throws Exception {
-        SharedPreferences p=Plan.prefs(context);JSONObject row=find(records(p),"plan");
+    static synchronized String useCloudPlan(Context context) throws Exception {
+        SharedPreferences p=Plan.prefs(context);JSONObject row=find(records(authPrefs(context)),"plan");
         if(row==null)throw new IllegalStateException("No cloud exam plan yet.");
         JSONObject shared=row.getJSONObject("payload").getJSONObject("plan");
         int base=shared.getInt("baseBudget"),floor=shared.getInt("minBudget");
@@ -232,8 +289,8 @@ final class CloudSync {
                 .putInt("floor",floor).putBoolean("ramp",shared.getBoolean("rampEnabled")).apply();
         return "Cloud allowance applied. App choices and accessibility settings stay local.";
     }
-    static String deleteCloud(Context context) throws Exception {
-        SharedPreferences p=Plan.prefs(context);
+    static synchronized String deleteCloud(Context context) throws Exception {
+        SharedPreferences p=authPrefs(context);
         request("DELETE","/rest/v1/focusramp_records?user_id=eq."+p.getString("sync.user",""),null,accessToken(p),null);
         return "Your uploaded FocusRamp records were deleted. Local data remains.";
     }
