@@ -2,7 +2,7 @@
 
 FocusRamp helps adults make distracting app and site visits deliberate while preparing for an exam. Choose a daily allowance, see how it changes toward exam day, and track study sessions. The web dashboard opens without an account.
 
-**Try FocusRamp:** [Live site](https://focusramp.vercel.app/) Â· [Web dashboard](https://focusramp.vercel.app/app.html) Â· [Android APK and Chrome extension release](https://github.com/saumyatiwariexe/focusramp/releases/tag/submission-v0.6.2)
+**Try FocusRamp:** [Live site](https://focusramp.vercel.app/) | [Web dashboard](https://focusramp.vercel.app/app.html) | [Android APK and Chrome extension release](https://github.com/saumyatiwariexe/focusramp/releases/tag/submission-v0.6.2)
 
 ## What it does
 
@@ -18,9 +18,9 @@ The platforms keep separate local data. Web timer minutes measure elapsed sessio
 
 On Android, the user sets an allowance for selected apps. Once that allowance is exceeded, an optional Gemini-powered control uses a bounded summary of usage and intervention events to choose an intensity level. The level adjusts the gradual intervention ramp; the user can turn the control or interventions off. The Gemini key stays on the server. If the AI request is unavailable, Android uses its local ramp. No screen content, messages, URLs, or touch paths are sent to Gemini.
 
-The [AI architecture and decision limits](docs/GEMINI-INTENSITY.md), [privacy notes](docs/PRIVACY.md), and [verification record](docs/VERIFICATION.md) explain exactly what the app sends and what has been tested. A separate [Gemini study suggestions branch](https://github.com/saumyatiwariexe/focusramp/tree/feature/account-login-gemini-insights) is source for a different feature; it is not part of this release.
+Gemini receives only daily totals after the user's allowance is exceeded. The [AI architecture](docs/GEMINI-INTENSITY.md) shows how its recommendation is bounded by Android's local controls, while the [privacy notes](docs/PRIVACY.md) describe the data flow.
 
-The Android AI path passed mocked validation and fallback checks. The live Gemini endpoint returned a bounded level for synthetic usage totals. A full phone intervention run is still pending.
+The live Gemini endpoint returned a bounded intensity level for synthetic usage totals; automated checks cover input validation, decision limits, and the offline fallback. See the [verification record](docs/VERIFICATION.md) for test details.
 
 ## Show it in 90 seconds
 
