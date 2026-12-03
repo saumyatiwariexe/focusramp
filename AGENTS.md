@@ -24,7 +24,7 @@
 - Do not overwrite another agent's work or change deployment identity.
 
 ## Skills
-- Use Sites for hosting and preserve the configured Site ID/audience.
+- Host the public static frontend on Vercel. Keep the former ChatGPT Site owner-only; do not publish it again unless the user explicitly changes this preference.
 - Use Impeccable for interface work and document the visual system in DESIGN.md.
 - Use Playwright or available computer-use tools for rendered browser QA.
 - Use skill-creator only when reusable specialized instructions are needed; do not install unrelated skills.

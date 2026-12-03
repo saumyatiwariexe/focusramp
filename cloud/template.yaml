@@ -9,8 +9,8 @@ Parameters:
     Description: SHA-256 of a locally generated 32-byte vault key; never pass the raw key here.
   AllowedOrigin:
     Type: String
-    Default: https://focusramp-study-6f6ef8.chippercaramel8.chatgpt.site
     AllowedPattern: '^https://[A-Za-z0-9.-]+$'
+    Description: Exact HTTPS origin of the public FocusRamp frontend, with no trailing slash.
   ExtensionOrigin:
     Type: String
     Default: ''

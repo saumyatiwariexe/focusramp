@@ -11,14 +11,12 @@ The Lambda function URL is publicly invocable at the AWS edge, but every data op
 ## Set up on a new AWS Free Plan account
 
 1. Create a new AWS account using the **Free Plan**, not Paid. Keep it on the Free Plan. Use one region (for example, `ap-south-1`). Enable AWS's cost/credit alerts in the console.
-2. Install the AWS CLI and AWS SAM CLI locally, and configure a least-privilege deployment identity. Do not paste access keys into a chat or commit them to Git.
+2. Install the AWS CLI 2.32+ and AWS SAM CLI locally. Run `aws login --profile focusramp --remote` and complete the AWS browser sign-in yourself. Choose `ap-south-1` when asked for a region. This uses temporary credentials; do not create or paste long-lived access keys. If you use IAM Identity Center, configure its SSO profile instead.
 3. Run `node cloud/create-vault-key.mjs` in a private terminal. Save the raw **Vault key** in a password manager. Copy only **VaultKeyHash** into the stack parameter.
-4. From the repository root, run `sam build --template-file cloud/template.yaml` and `sam deploy --guided --capabilities CAPABILITY_IAM`. Name the stack `focusramp-sync`, choose the same region, enter the hash and the existing Site origin shown below. SAM packages the function and may create a managed deployment bucket.
+4. From the repository root, run `sam build --template-file cloud/template.yaml` and `sam deploy --guided --capabilities CAPABILITY_IAM`. Name the stack `focusramp-sync`, choose the same region, enter the hash and the exact public Vercel origin (for example, `https://focusramp.vercel.app`, with no trailing slash). SAM packages the function and may create a managed deployment bucket.
 5. Read the stack's `SyncUrl` output. In FocusRamp's dashboard Settings, enter that URL and the raw vault key, then press **Sync now**. In the extension's plan page, enter the same pair and grant Chrome access to that exact URL. On Android, use the Cloud sync card in a **new, physically tested build**. The currently published 0.5.1 APK does not contain Android sync.
 
-Site origin: `https://focusramp-study-6f6ef8.chippercaramel8.chatgpt.site`
-
-The web app accepts only HTTPS AWS Lambda function URLs. The backend accepts only that Site origin or Chrome extension origins for browser requests. A non-browser Android request has no Origin header. You can set `ExtensionOrigin` to one exact `chrome-extension://<id>` in the stack to restrict browser CORS further. The key is still required on every request.
+The web app accepts only HTTPS AWS Lambda function URLs. The backend accepts only the configured Vercel origin or Chrome extension origins for browser requests. A non-browser Android request has no Origin header. You can set `ExtensionOrigin` to one exact `chrome-extension://<id>` in the stack to restrict browser CORS further. The key is still required on every request.
 
 ## Sync rules
 
@@ -30,4 +28,4 @@ The web app accepts only HTTPS AWS Lambda function URLs. The backend accepts onl
 
 ## Verification
 
-`node --test cloud/tests/*.test.mjs` validates authentication, origins, schema, revisions, privacy exclusions, and deletion. `cloud/tests/browser-smoke.cjs` runs an in-memory API through a Chromium route to check the dashboard's explicit upload and remote deletion. No live AWS deployment has been run because there is no AWS account connected. Before relying on sync, deploy the stack, test the real URL on all three platforms, inspect AWS usage, and confirm local fallback with the network off.
+`node --test cloud/tests/*.test.mjs` validates authentication, origins, schema, revisions, privacy exclusions, and deletion. `cloud/tests/browser-smoke.cjs` runs an in-memory API through a Chromium route to check the dashboard's explicit upload and remote deletion. No live AWS deployment has been run yet. Before relying on sync, deploy the stack, test the real URL on all three platforms, inspect AWS usage, and confirm local fallback with the network off.

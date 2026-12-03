@@ -13,6 +13,8 @@ Thumbs.db
 !dist/downloads/focusramp-experimental.apk
 *.aab
 .playwright-cli/
+.aws-sam/
+.vercel/
 test-results/
 artifacts/
 .openai/*.local.*

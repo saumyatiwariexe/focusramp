@@ -10,7 +10,7 @@ Install Node.js 22+ and run:
 node scripts/serve.mjs
 ```
 
-Open http://127.0.0.1:4173. The static app is in `dist/`; there is no dependency installation or build step. A configured Sites deployment is recorded in `.openai/hosting.json`; deployment verification is documented separately.
+Open http://127.0.0.1:4173. The static app is in `dist/`. Vercel builds a deployable copy in `build/` with the correct public domain in SEO metadata; see [Vercel deployment](docs/VERCEL.md).
 
 ## What works where
 
@@ -20,7 +20,7 @@ Open http://127.0.0.1:4173. The static app is in `dist/`; there is no dependency
 | Chrome extension | Supported-domain navigation pauses, deliberate continue/leave, timed allowance, optional page grayscale, slowed scrolling, supported click delay, local scroll-burst and decision counts | Unpacked installation; page effects can vary by website; granted minutes are not measured browsing time; not all SPA/offline navigation is covered |
 | Android prototype | Selected-app pause gate, app icons, local exam guidance, charts, scroll-event counts and optional Android-reported app time | Experimental sideloaded APK; accessibility and optional Usage Access require separate user grants; scroll events are not Reel counts and FocusRamp's own guided time is an estimate |
 
-These platforms keep separate local stores. Optional AWS sync source is available for a personal vault, but no AWS account or live backend is connected yet, and the published Android APK does not include sync. See [cloud/README.md](cloud/README.md). No efficacy study has been conducted.
+These platforms keep separate local stores. Optional AWS sync source is available for a personal vault, but the AWS stack has not been deployed yet, and the published Android APK does not include sync. See [cloud/README.md](cloud/README.md). No efficacy study has been conducted.
 
 ## Install companions
 
@@ -38,6 +38,6 @@ These platforms keep separate local stores. Optional AWS sync source is availabl
 
 ## Cost and release boundaries
 
-The code uses no paid runtime services. Local operation is independent of third-party hosting. Hosted access depends on the chosen provider/account entitlement; perpetual free hosting or free app-store publication is not promised. Existing Sites audience settings remain private unless explicitly changed.
+The code uses no paid runtime services. Local operation is independent of third-party hosting. Hosted access depends on the chosen provider/account entitlement; perpetual free hosting or free app-store publication is not promised. The former ChatGPT Site is owner-only.
 
 Do not claim medical benefit, improved grades, cross-device coverage, or research outcomes. See the verification record for exactly what has been tested.
